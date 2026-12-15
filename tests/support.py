@@ -84,7 +84,7 @@ class Source:
     async def load(self, key):
         return self.config
 
-    async def rename(self, key, original, updated):
+    async def save(self, key, original, updated):
         assert self.config == original
         self.config = updated
 

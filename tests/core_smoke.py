@@ -7,11 +7,50 @@ import sys
 import tempfile
 from pathlib import Path
 
+from aiohttp import ClientSession
 from homeassistant import bootstrap, loader
+from homeassistant.auth.const import GROUP_ID_ADMIN
 from homeassistant.components.lovelace.const import LOVELACE_DATA
 from homeassistant.components.lovelace.dashboard import LovelaceStorage
 from homeassistant.const import __version__
 from homeassistant.core import HomeAssistant
+
+
+async def check_routes(hass, password):
+    base = "http://127.0.0.1:8123/api/dashboard_share"
+    async with ClientSession() as client:
+        async with client.get(base + "/guest") as response:
+            assert response.status == 200, response.status
+            assert "Gastzugang" in await response.text()
+        for groups, expected in [([GROUP_ID_ADMIN], 200), ([], 403)]:
+            user = await hass.auth.async_create_user(
+                "Test " + str(expected), group_ids=groups
+            )
+            refresh = await hass.auth.async_create_refresh_token(
+                user, client_id="https://example.com/"
+            )
+            token = hass.auth.async_create_access_token(refresh)
+            async with client.post(
+                base + "/admin",
+                json={"op": "list"},
+                headers={"Authorization": "Bearer " + token},
+            ) as response:
+                assert response.status == expected, response.status
+                assert "digest" not in await response.text()
+        async with client.post(
+            base + "/session",
+            json={"op": "login", "username": "gast", "password": password},
+        ) as response:
+            assert response.status == 200, response.status
+            guest = (await response.json())["token"]
+        async with client.post(
+            base + "/session",
+            json={"op": "read", "board": "storage:test"},
+            headers={"X-Guest-Session": guest},
+        ) as response:
+            assert response.status == 200, response.status
+            assert (await response.json())["items"][0]["value"] == "21"
+        print("HTTP guest login, live state, admin and non-admin passed.")
 
 
 async def run(folder):
@@ -69,6 +108,7 @@ async def run(folder):
                 },
             }
         )
+        await check_routes(hass, password)
         login = await service.guest(
             {"op": "login", "username": "gast", "password": password}, "", "localhost"
         )

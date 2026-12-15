@@ -1,7 +1,7 @@
 """Permissions shared by all transports. No Home Assistant token reaches guests."""
 
 import asyncio
-import hashlib
+import hmac
 import json
 import secrets
 
@@ -17,6 +17,7 @@ class Service:
         self.now = now
         self.executor = executor
         self.sessions = Sessions()
+        self.revision_key = secrets.token_bytes(32)
         self.lock = asyncio.Lock()
         self.hash_lock = asyncio.Lock()
         self.running = True
@@ -161,7 +162,7 @@ class Service:
                 check(grant["details"], status=403)
             elif op == "layout":
                 check(mode == "guest", status=403)
-            elif op == "rename":
+            elif op in ("rename", "move"):
                 check(mode == "original" and catalog[key]["storage"], status=403)
             else:
                 check(op == "read")
@@ -169,19 +170,28 @@ class Service:
             refs = boards.references(config)
             self.authorized(token)
             ids = grant["entities"]
-            revision = hashlib.sha256(
-                json.dumps(grant, sort_keys=True).encode()
-            ).hexdigest()
+            revision = hmac.digest(
+                self.revision_key, json.dumps(grant, sort_keys=True).encode(), "sha256"
+            ).hex()
             if op == "read":
                 items = []
-                for i, eid in enumerate(ids):
+                indices = {eid: i for i, eid in enumerate(ids)}
+                order = refs.keys() if mode == "original" else ids
+                for eid in order:
+                    if eid not in indices:
+                        continue
                     if eid not in refs or (state := self.source.state(eid)) is None:
                         continue
                     item = boards.tile(
-                        state, refs[eid], i, mode, grant["aliases"].get(eid)
+                        state, refs[eid], indices[eid], mode, grant["aliases"].get(eid)
                     )
                     if mode == "original" and item["editable"]:
                         item["label"] = refs[eid]["label"]
+                        for direction, other in boards.neighbors(
+                            refs, eid, indices
+                        ).items():
+                            if self.source.state(other) is not None:
+                                item[direction] = indices[other]
                     items.append(item)
                 return {
                     "items": items,
@@ -214,9 +224,19 @@ class Service:
             check(state is not None, "Entität nicht verfügbar.", 404)
             if op == "detail":
                 return boards.details(state)
-            updated = boards.renamed_config(
-                config, eid, data.get("name"), data.get("label")
-            )
+            if op == "move":
+                j = data.get("other")
+                check(
+                    type(j) is int
+                    and 0 <= j < len(ids)
+                    and self.source.state(ids[j]) is not None,
+                    status=403,
+                )
+                updated = boards.moved_config(config, eid, ids[j], ids)
+            else:
+                updated = boards.renamed_config(
+                    config, eid, data.get("name"), data.get("label")
+                )
             self.authorized(token)
-            await self.source.rename(key, config, updated)
+            await self.source.save(key, config, updated)
             return {}

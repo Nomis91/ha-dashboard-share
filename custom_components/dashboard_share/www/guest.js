@@ -131,7 +131,21 @@ function draw() {
       content.onclick = () => detail(item);
     }
     card.append(content);
-    if (item.editable) card.append(button("Umbenennen",()=>rename(item)));
+    if (item.editable) {
+      card.append(button("Umbenennen",()=>rename(item)));
+      for (const [direction,icon] of [["up","↑"],["down","↓"]]) {
+        if (item[direction] === undefined) continue;
+        const move = button(icon,async()=>{
+          if (!confirm("Die beiden Karten im Original für alle tauschen?")) return;
+          if (await request("move",{index:item.index,other:item[direction]})) {
+            notice.textContent = "Reihenfolge im Original geändert.";
+            refresh();
+          }
+        });
+        move.setAttribute("aria-label",direction==="up"?"Nach oben":"Nach unten");
+        card.append(move);
+      }
+    }
     grid.append(card);
   }
 }

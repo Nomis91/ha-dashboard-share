@@ -125,6 +125,23 @@ class AccessTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(Denied):
             await self.call("rename", index=0, name="Alt", label="")
 
+    async def test_move_only_selected_neighbors(self):
+        cards = self.s.source.config["views"][0]["sections"][0]["cards"]
+        cards[1] = {"type": "tile", "entity": LAMP}
+        await self.setup_guest("original")
+        self.assertEqual((await self.call("read"))["items"][0]["down"], 1)
+        with self.assertRaises(Denied):
+            await self.call("move", index=0, other=2)
+        cards.insert(1, {"type": "heading", "heading": "Header"})
+        with self.assertRaises(Denied):
+            await self.call("move", index=0, other=1)
+        cards.pop(1)
+        await self.call("move", index=0, other=1)
+        self.assertEqual((await self.call("read"))["items"][0]["index"], 1)
+        self.assertEqual(
+            self.s.source.config["views"][0]["sections"][0]["cards"][0]["entity"], LAMP
+        )
+
     async def test_disable_and_revoke(self):
         await self.setup_guest()
         a = self.s.accounts["gast"]

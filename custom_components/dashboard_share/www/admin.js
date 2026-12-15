@@ -3,7 +3,7 @@ const days = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const modes = {
   none: "Nur ansehen",
   guest: "Gastansicht bearbeiten",
-  original: "Karten im Original umbenennen",
+  original: "Karten im Original bearbeiten",
 };
 function node(tag, text, cls = "") {
   const el = document.createElement(tag);
@@ -184,7 +184,7 @@ class ShareAdmin extends HTMLElement {
           hint.textContent = {
             none:"Gäste können das Dashboard ansehen.",
             guest:"Eigene Namen und Reihenfolge gelten nur für dieses Konto.",
-            original:"Achtung! Umbenennen ändert markierte Karten für alle im Original."
+            original:"Achtung! Gäste dürfen ausgewählte ✎-Karten im Original für alle umbenennen und benachbarte ✎-Karten tauschen."
           }[grant.edit];
         };
         mode.onchange();

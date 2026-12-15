@@ -60,7 +60,7 @@ class Lovelace:
                 "Keine gespeicherte Dashboard-Konfiguration verfügbar.", 404
             ) from exc
 
-    async def rename(self, key, original, updated):
+    async def save(self, key, original, updated):
         board = self.sources().get(key)
         check(
             board

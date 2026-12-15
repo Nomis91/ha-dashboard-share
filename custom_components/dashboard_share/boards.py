@@ -29,7 +29,7 @@ def references(config):
     result = {}
     counts = Counter()
 
-    def visit(node, view, direct=False):
+    def visit(node, view, siblings=None, position=None):
         if isinstance(node, str):
             node = {"entity": node}
         if (
@@ -51,8 +51,10 @@ def references(config):
                 {
                     "view": view,
                     "label": label,
+                    "siblings": siblings,
+                    "position": position,
                     "card": node
-                    if direct
+                    if siblings is not None
                     and node.get("type") in EDITABLE
                     and isinstance(node.get("name", ""), str)
                     else None,
@@ -61,8 +63,8 @@ def references(config):
         for key in ("sections", "cards", "entities", "badges"):
             children = node.get(key)
             if isinstance(children, list):
-                for child in children:
-                    visit(child, view, key == "cards")
+                for position, child in enumerate(children):
+                    visit(child, view, children if key == "cards" else None, position)
 
     for index, view in enumerate(config.get("views", [])):
         if (
@@ -92,11 +94,48 @@ def tile(state, ref, index, mode, alias):
         "name": alias or display_name(state, ref),
         "value": state.state,
         "unit": str(state.attributes.get("unit_of_measurement") or ""),
-        "kind": state.entity_id.partition(".")[0],
     }
     if mode == "original":
         item["editable"] = ref["card"] is not None
     return item
+
+
+def neighbors(refs, eid, allowed):
+    """Only allow immediate, approved siblings. Never cross a hidden card."""
+    ref = refs[eid]
+    if ref["card"] is None:
+        return {}
+    siblings = ref["siblings"]
+    result = {}
+    for direction, delta in (("up", -1), ("down", 1)):
+        pos = ref["position"] + delta
+        if not 0 <= pos < len(siblings):
+            continue
+        card = siblings[pos]
+        if not isinstance(card, dict):
+            continue
+        other = card.get("entity")
+        if (
+            isinstance(other, str)
+            and other in allowed
+            and refs.get(other, {}).get("card") is card
+        ):
+            result[direction] = other
+    return result
+
+
+def moved_config(config, eid, other, allowed):
+    updated = deepcopy(config)
+    refs = references(updated)
+    check(
+        other in neighbors(refs, eid, allowed).values(),
+        "Nur benachbarte freigegebene Karten lassen sich tauschen.",
+        409,
+    )
+    cards = refs[eid]["siblings"]
+    i, j = refs[eid]["position"], refs[other]["position"]
+    cards[i], cards[j] = cards[j], cards[i]
+    return updated
 
 
 def details(state):
