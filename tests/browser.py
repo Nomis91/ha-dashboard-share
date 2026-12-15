@@ -18,7 +18,7 @@ async def admin_page(request):
       <script type="module">
         import "/api/dashboard_share/admin.js";
         document.querySelector("dashboard-share-admin").hass = {
-          language: location.search.includes("en") ? "en":"de",
+          language: location.search.slice(1) || "de-DE",
           async callApi(method,path,body) {
             const r = await fetch('/api/'+path,{method,headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
             const data = await r.json();
@@ -74,6 +74,20 @@ async def main():
         guest.set_default_timeout(6000)
         guest.on("pageerror", lambda e: errors.append(str(e)))
 
+        for tag, want in (
+            ("zz", "en"),
+            ("deceptive", "en"),
+            ("de-AT", "de"),
+            ("EN_us", "en"),
+        ):
+            await guest.goto(str(server.make_url(BASE + "/guest?lang=" + tag)))
+            await expect(guest.locator("#lang")).to_have_value(want)
+            await expect(guest.locator("h1")).to_have_text(
+                "Guest access" if want == "en" else "Gastzugang"
+            )
+        await guest.locator("#lang").select_option("de")
+        await expect(guest.locator("#login button")).to_have_text("Anmelden")
+
         async def sign_in(locale):
             await guest.goto(str(server.make_url(BASE + "/guest?lang=" + locale)))
             await guest.locator("[name=username]").fill("gast")
@@ -105,13 +119,13 @@ async def main():
         await guest.locator("#options").click()
         await expect(guest.get_by_text("Umbenennen")).to_be_visible()
         await guest.get_by_text("Abmelden").click()
-        await page.goto(str(server.make_url("/?en")))
+        await page.goto(str(server.make_url("/?zz")))
         await page.get_by_role("button", name="Edit", exact=True).click()
         await page.locator("select").select_option("none")
         await page.get_by_text("Clickable entities", exact=False).click()
         await page.locator("[type=submit]").click()
         await expect(page.get_by_text("Disable", exact=True)).to_be_visible()
-        frame = await sign_in("en")
+        frame = await sign_in("zz")
         assert (
             await guest.frames[1].evaluate(
                 "document.querySelector('home-assistant').hass.language"

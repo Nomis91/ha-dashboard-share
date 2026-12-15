@@ -1,0 +1,59 @@
+name: Known vulnerabilities
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "41 3 * * *"
+
+permissions:
+  contents: read
+
+jobs:
+  dependencies:
+    name: Python packages including transitive dependencies
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.14"
+      - name: Install the same packages as the test job
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install --upgrade pip
+          .venv/bin/python -m pip install -r requirements-test.txt -r requirements-checks.txt
+          .venv/bin/python -m pip check
+      - name: Audit the installed test and tooling environment
+        run: .venv/bin/pip-audit --local --strict --progress-spinner off
+
+  runtime:
+    name: Stable Home Assistant runtime dependencies
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.14"
+      - name: Read runtime versions from the official stable image
+        run: |
+          docker run --rm --network none --entrypoint python \
+            ghcr.io/home-assistant/home-assistant:stable -c '
+          from importlib.metadata import version
+          from homeassistant.const import __version__
+          print("homeassistant==" + __version__)
+          for name in ("home-assistant-frontend", "aiohttp", "yarl", "multidict", "cryptography", "orjson", "PyJWT", "Jinja2"):
+              print(name + "==" + version(name))
+          ' > "$RUNNER_TEMP/runtime.txt"
+          cat "$RUNNER_TEMP/runtime.txt"
+      - name: Audit Core and selected runtime packages against PyPI advisories
+        run: |
+          python -m venv .checks
+          .checks/bin/python -m pip install -r requirements-checks.txt
+          .checks/bin/pip-audit --strict --disable-pip --no-deps --progress-spinner off -r "$RUNNER_TEMP/runtime.txt"

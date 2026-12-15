@@ -74,7 +74,7 @@ class Service:
             if op in ("delete", "disable"):
                 check(
                     existing and existing["version"] == data.get("version"),
-                    "Eintrag wurde geändert. Bitte neu laden.",
+                    "entry_changed",
                     409,
                 )
                 await self.commit(
@@ -94,13 +94,13 @@ class Service:
             existing = self.accounts.get(user)
             check(
                 data.get("version") == (existing and existing["version"]),
-                "Benutzer existiert bereits oder wurde geändert. Bitte neu laden.",
+                "user_changed",
                 409,
             )
             grants = data.get("grants")
             check(
                 isinstance(grants, dict) and 1 <= len(grants) <= 30,
-                "Bitte Dashboard auswählen.",
+                "choose_dashboard",
             )
             account["grants"] = {}
             for key, grant in grants.items():
@@ -123,7 +123,7 @@ class Service:
             if not existing or password:
                 check(
                     len(password.strip()) >= 12,
-                    "Kennwort mit mindestens 12 Zeichen wählen.",
+                    "password_short",
                 )
                 account["password"] = await self.hash(password)
             else:
@@ -182,7 +182,9 @@ class Service:
             self.authorized(token)
             ids = grant["entities"]
             revision = hmac.digest(
-                self.revision_key, json.dumps(grant, sort_keys=True).encode(), "sha256"
+                self.revision_key,
+                json.dumps([key, grant, config], default=str).encode(),
+                "sha256",
             ).hex()
             if op in ("open", "update"):
                 metadata = await self.source.native(key) if op == "open" else {}
@@ -194,11 +196,7 @@ class Service:
                     for eid in ids
                     if eid in refs and (state := self.source.state(eid)) is not None
                 }
-                config_id = hmac.digest(
-                    self.revision_key,
-                    json.dumps(config, default=str).encode(),
-                    "sha256",
-                ).hex()
+                config_id = revision
                 if op == "open":
                     metadata["config"] = config
                 return {
@@ -277,14 +275,14 @@ class Service:
                 }
             check(
                 revision == data.get("revision"),
-                "Ansicht wurde geändert. Bitte neu laden.",
+                "view_changed",
                 409,
             )
             i = data.get("index")
             check(type(i) is int and 0 <= i < len(ids) and ids[i] in refs, status=403)
             eid = ids[i]
             state = self.source.state(eid)
-            check(state is not None, "Entität nicht verfügbar.", 404)
+            check(state is not None, "entity_missing", 404)
             if op == "detail":
                 return boards.details(state)
             if op == "move":
@@ -296,10 +294,12 @@ class Service:
                     status=403,
                 )
                 updated = boards.moved_config(config, eid, ids[j], ids)
-            else:
+            elif op == "rename":
                 updated = boards.renamed_config(
                     config, eid, data.get("name"), data.get("label")
                 )
+            else:
+                check(False, "forbidden", 403)
             self.authorized(token)
             await self.source.save(key, config, updated)
             return {}

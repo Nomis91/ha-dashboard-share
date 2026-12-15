@@ -148,7 +148,7 @@ def moved_config(config, eid, other, allowed):
     refs = references(updated)
     check(
         other in neighbors(refs, eid, allowed).values(),
-        "Nur benachbarte freigegebene Karten lassen sich tauschen.",
+        "neighbors",
         409,
     )
     cards = refs[eid]["siblings"]
@@ -177,20 +177,20 @@ def validate_grant(request, refs, storage):
         and len(ids) <= 500
         and all(isinstance(eid, str) and eid in refs for eid in ids)
         and len(set(ids)) == len(ids),
-        "Je Dashboard 0–500 gültige Entitäten auswählen.",
+        "invalid_entities",
     )
     mode = request.get("edit")
     check(mode in ("none", "original") and type(request.get("details")) is bool)
     if mode == "original":
         check(
             storage and any(refs[eid]["card"] is not None for eid in ids),
-            "Keine direkt bearbeitbaren Karten im ausgewählten Storage-Dashboard.",
+            "no_editable",
         )
     check(
         request.get("native") is True
         and type(request.get("control", False)) is bool
         and type(request.get("history", False)) is bool,
-        "Bitte die Freigabe der vollständigen Dashboard-Konfiguration bestätigen.",
+        "approval_required",
     )
     return {
         "entities": ids,
@@ -205,12 +205,12 @@ def validate_grant(request, refs, storage):
 def renamed_config(config, eid, new_name, old_name):
     """Accept just a plain label. Keep service targets and all other fields intact."""
     label = string(new_name, 60).strip()
-    check(re.fullmatch(r"[\w .,+°%()/-]{1,60}", label), "Einfachen Kartennamen wählen.")
+    check(re.fullmatch(r"[\w .,+°%()/-]{1,60}", label), "invalid_label")
     updated = deepcopy(config)
     ref = references(updated).get(eid)
     check(
         ref and ref["card"] is not None and ref["label"] == old_name,
-        "Karte wurde verändert. Bitte neu laden.",
+        "card_changed",
         409,
     )
     ref["card"]["name"] = label

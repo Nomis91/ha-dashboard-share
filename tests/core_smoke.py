@@ -19,6 +19,9 @@ from homeassistant.core import HomeAssistant
 async def check_routes(hass, password):
     base = "http://127.0.0.1:8123/api/dashboard_share"
     async with ClientSession() as client:
+        async with client.get(base + "/languages.json") as response:
+            assert response.status == 200, response.status
+            assert (await response.json())["en"]["ui"]["access"] == "Guest access"
         async with client.get(base + "/guest") as response:
             assert response.status == 200, response.status
             assert "Dashboard Share" in await response.text()
@@ -96,7 +99,7 @@ async def run(folder):
             }
         )
         hass.states.async_set("sensor.test", "21")
-        service = hass.data["dashboard_share"]
+        service = entry.runtime_data
         password = secrets.token_urlsafe(16)
         await service.admin(
             {
@@ -155,10 +158,15 @@ async def run(folder):
             "name"
         ] == "Zimmer"
         assert await hass.config_entries.async_reload(entry.entry_id)
-        assert "gast" in hass.data["dashboard_share"].accounts
-        assert not hass.data["dashboard_share"].sessions.tokens
+        assert "gast" in entry.runtime_data.accounts
+        assert not entry.runtime_data.sessions.tokens
         await hass.config_entries.async_remove(entry.entry_id)
-        assert "dashboard_share" not in hass.data
+        assert not hass.config_entries.async_loaded_entries("dashboard_share")
+        async with ClientSession() as client:
+            async with client.post(
+                "http://127.0.0.1:8123/api/dashboard_share/session", json={"op": "list"}
+            ) as response:
+                assert response.status == 503, response.status
         print("Setup, Lovelace read/write, reload and removal passed.")
     finally:
         await hass.async_stop()

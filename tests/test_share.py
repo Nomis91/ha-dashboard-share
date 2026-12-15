@@ -192,6 +192,29 @@ class AccessTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(Denied):
             await self.call("rename", index=0, name="Alt", label="")
 
+    async def test_original_revision_tracks_external_changes(self):
+        await self.setup_guest("original")
+        self.s.source.config["views"][0]["title"] = "Another editor"
+        with self.assertRaises(Denied) as err:
+            await self.call("rename", index=0, name="Zimmer", label="")
+        self.assertEqual(err.exception.status, 409)
+        self.assertNotIn(
+            "name", self.s.source.config["views"][0]["sections"][0]["cards"][0]
+        )
+
+    async def test_password_change_ends_old_sessions(self):
+        await self.setup_guest()
+        await self.s.admin(
+            account(
+                version=self.s.accounts["gast"]["version"],
+                password="replacement-fixture-only",
+            )
+        )
+        with self.assertRaises(Denied):
+            await self.call("read")
+        with self.assertRaises(Denied):
+            await self.call("login", username="gast", password=PASSWORD)
+
     async def test_move_only_selected_neighbors(self):
         cards = self.s.source.config["views"][0]["sections"][0]["cards"]
         cards[1] = {"type": "tile", "entity": LAMP}

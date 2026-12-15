@@ -9,7 +9,9 @@ from aiohttp import web
 from homeassistant.components import frontend, panel_custom
 from homeassistant.components.http import HomeAssistantView
 from homeassistant.components.lovelace.const import LOVELACE_DATA
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import __version__
+from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.json import json_dumps
 from homeassistant.helpers.storage import Store
@@ -17,7 +19,10 @@ from homeassistant.util import dt as dt_util
 
 from .access import Denied, check
 from .http_api import BASE, HEADERS, PANEL_CSP, respond
+from .i18n import load_catalogs, public_catalogs, translate
 from .service import Service
+
+type ShareEntry = ConfigEntry[Service]
 
 DOMAIN = "dashboard_share"
 PANEL = "dashboard-share"
@@ -29,14 +34,16 @@ FILES = {
     "panel.html": "text/html",
     "panel.js": "text/javascript",
     "language.js": "text/javascript",
+    "languages.json": "application/json",
 }
 
 
 class Lovelace:
     """Isolate version-dependent Core interfaces here."""
 
-    def __init__(self, hass):
+    def __init__(self, hass, catalogs):
         self.hass = hass
+        self.catalogs = catalogs
         self.state = hass.states.get
 
     async def native(self, key):
@@ -67,7 +74,11 @@ class Lovelace:
         if "recorder" not in self.hass.config.components:
             return {}
         from homeassistant.components.recorder.history import get_significant_states
-        from homeassistant.helpers.recorder import get_instance
+
+        try:
+            from homeassistant.helpers.recorder import get_instance
+        except ModuleNotFoundError:
+            from homeassistant.components.recorder import get_instance
 
         end = dt_util.utcnow()
         start = end - timedelta(hours=24)
@@ -118,10 +129,8 @@ class Lovelace:
             key: {
                 "title": (board.config or {}).get("title")
                 or board.url_path
-                or (
-                    "Übersicht"
-                    if self.hass.config.language.startswith("de")
-                    else "Overview"
+                or translate(
+                    self.catalogs, self.hass.config.language, "ui", "overview"
                 ),
                 "storage": board.mode == "storage",
             }
@@ -130,13 +139,11 @@ class Lovelace:
 
     async def load(self, key):
         board = self.sources().get(key)
-        check(board, "Dashboard ist nicht mehr verfügbar.", 404)
+        check(board, "board_missing", 404)
         try:
             return await board.async_load(False)
         except (HomeAssistantError, OSError) as exc:
-            raise Denied(
-                "Keine gespeicherte Dashboard-Konfiguration verfügbar.", 404
-            ) from exc
+            raise Denied("config_missing", 404) from exc
 
     async def save(self, key, original, updated):
         board = self.sources().get(key)
@@ -144,13 +151,13 @@ class Lovelace:
             board
             and board.mode == "storage"
             and await board.async_load(False) == original,
-            "Dashboard wurde geändert.",
+            "board_changed",
             409,
         )
         await board.async_save(updated)
         check(
             await board.async_load(False) == updated,
-            "Änderung konnte nicht bestätigt werden.",
+            "save_failed",
             500,
         )
 
@@ -162,30 +169,31 @@ def _entrypoint():
     )
 
 
-class AdminView(HomeAssistantView):
+class ShareView(HomeAssistantView):
+    """Routes outlive individual config entries. Resolve the loaded one per request."""
+
+    def __init__(self, hass: HomeAssistant, catalogs: dict):
+        self.hass = hass
+        self.catalogs = catalogs
+
+    async def post(self, request):
+        entries = self.hass.config_entries.async_loaded_entries(DOMAIN)
+        service = entries[0].runtime_data if len(entries) == 1 else None
+        return await respond(
+            request, service, self.catalogs, admin=self.requires_auth, dumps=json_dumps
+        )
+
+
+class AdminView(ShareView):
     url = BASE + "/admin"
     name = "api:dashboard_share:admin"
     requires_auth = True
 
-    def __init__(self, hass):
-        self.hass = hass
 
-    async def post(self, request):
-        return await respond(
-            request, self.hass.data.get(DOMAIN), admin=True, dumps=json_dumps
-        )
-
-
-class GuestView(HomeAssistantView):
+class GuestView(ShareView):
     url = BASE + "/session"
     name = "api:dashboard_share:session"
     requires_auth = False
-
-    def __init__(self, hass):
-        self.hass = hass
-
-    async def post(self, request):
-        return await respond(request, self.hass.data.get(DOMAIN), dumps=json_dumps)
 
 
 class Asset(HomeAssistantView):
@@ -208,9 +216,13 @@ class Asset(HomeAssistantView):
 
 async def async_setup(hass, config):
     """Routes are registered once. Both API endpoints fail closed on unload."""
-    hass.http.register_view(AdminView(hass))
-    hass.http.register_view(GuestView(hass))
+    catalogs = await hass.async_add_executor_job(load_catalogs)
+    hass.http.register_view(AdminView(hass, catalogs))
+    hass.http.register_view(GuestView(hass, catalogs))
     for name in FILES:
+        if name == "languages.json":
+            hass.http.register_view(Asset(name, json_dumps(public_catalogs(catalogs))))
+            continue
         path = (
             Path(__file__).parent / "www" / ("guest.html" if name == "guest" else name)
         )
@@ -225,28 +237,31 @@ def _store(hass, entry):
     )
 
 
-async def async_setup_entry(hass, entry):
+async def async_setup_entry(hass: HomeAssistant, entry: ShareEntry) -> bool:
+    catalogs = await hass.async_add_executor_job(load_catalogs)
     store = _store(hass, entry)
     accounts = await store.async_load() or {}
     await panel_custom.async_register_panel(
         hass,
         frontend_url_path=PANEL,
         webcomponent_name="dashboard-share-admin",
-        sidebar_title="Freigaben"
-        if hass.config.language.startswith("de")
-        else "Shares",
+        sidebar_title=translate(catalogs, hass.config.language, "ui", "shares"),
         sidebar_icon="mdi:account-key-outline",
-        module_url=f"{BASE}/admin.js?v=2",
+        module_url=f"{BASE}/admin.js?v=3",
         require_admin=True,
     )
-    hass.data[DOMAIN] = Service(
-        Lovelace(hass), store, accounts, dt_util.now, hass.async_add_executor_job
+    entry.runtime_data = Service(
+        Lovelace(hass, catalogs),
+        store,
+        accounts,
+        dt_util.now,
+        hass.async_add_executor_job,
     )
     return True
 
 
-async def async_unload_entry(hass, entry):
-    service = hass.data.pop(DOMAIN)
+async def async_unload_entry(hass: HomeAssistant, entry: ShareEntry) -> bool:
+    service = entry.runtime_data
     service.running = False
     service.sessions.tokens.clear()
     async with service.lock:
@@ -254,5 +269,5 @@ async def async_unload_entry(hass, entry):
     return True
 
 
-async def async_remove_entry(hass, entry):
+async def async_remove_entry(hass: HomeAssistant, entry: ShareEntry) -> None:
     await _store(hass, entry).async_remove()

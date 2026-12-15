@@ -18,6 +18,7 @@ pkg.__path__ = [str(ROOT)]
 sys.modules["share"] = pkg
 
 from share.http_api import BASE, HEADERS, PANEL_CSP, respond  # noqa: E402
+from share.i18n import load_catalogs, public_catalogs  # noqa: E402
 from share.service import Service  # noqa: E402
 
 NOW = datetime(2026, 12, 14, 14, 0, tzinfo=ZoneInfo("Europe/Berlin"))
@@ -146,12 +147,13 @@ def account(**overrides):
 
 def app(service, admin=False):
     test = web.Application()
+    catalogs = load_catalogs()
 
     async def request(r):
         is_admin = r.path.endswith("/admin")
         if is_admin:
             r["hass_user"] = SimpleNamespace(is_admin=admin)
-        return await respond(r, service, admin=is_admin)
+        return await respond(r, service, catalogs, admin=is_admin)
 
     test.router.add_post(BASE + "/admin", request)
     test.router.add_post(BASE + "/session", request)
@@ -175,6 +177,11 @@ def app(service, admin=False):
             )
 
         test.router.add_get(BASE + "/" + name, asset)
+
+    async def languages(_):
+        return web.json_response(public_catalogs(catalogs), headers=HEADERS)
+
+    test.router.add_get(BASE + "/languages.json", languages)
     for folder in ("frontend_latest", "static"):
         test.router.add_static("/" + folder, FRONTEND / folder)
 

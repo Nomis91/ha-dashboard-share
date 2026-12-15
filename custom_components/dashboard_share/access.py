@@ -14,12 +14,12 @@ from datetime import date, datetime, timedelta
 class Denied(Exception):
     """Expected, safe-to-display request failure."""
 
-    def __init__(self, message="Zugriff verweigert.", status=403):
+    def __init__(self, message="forbidden", status=403):
         super().__init__(message)
         self.status = status
 
 
-def check(valid, message="Ungültige Eingabe.", status=400):
+def check(valid, message="invalid_input", status=400):
     if not valid:
         raise Denied(message, status)
 
@@ -48,14 +48,14 @@ def validate_rules(data):
     user = string(data.get("username"), 48).strip().lower()
     check(
         re.fullmatch(r"[a-z0-9][a-z0-9._-]{1,47}", user),
-        "Benutzername braucht 2–48 Zeichen (a–z, 0–9, Punkt, _ oder -).",
+        "invalid_username",
     )
     active = data.get("active")
     check(type(active) is bool)
     minutes = data.get("minutes")
     check(
         type(minutes) is int and 1 <= minutes <= 1440,
-        "Sitzung muss 1–1440 Minuten dauern.",
+        "invalid_duration",
     )
     days = data.get("days")
     check(
@@ -63,7 +63,7 @@ def validate_rules(data):
         and 1 <= len(days) <= 7
         and all(type(d) is int and 0 <= d <= 6 for d in days)
         and len(set(days)) == len(days),
-        "Bitte Wochentage auswählen.",
+        "invalid_weekdays",
     )
     first, last = (string(data.get(k)) for k in ("first", "last"))
     for value in (first, last):
@@ -71,8 +71,8 @@ def validate_rules(data):
             try:
                 check(date.fromisoformat(value).isoformat() == value)
             except ValueError as err:
-                raise Denied("Ungültiges Datum.", 400) from err
-    check(not last or first <= last, "Der Zeitraum ist umgekehrt.")
+                raise Denied("invalid_date", 400) from err
+    check(not last or first <= last, "invalid_range")
     start, end = (string(data.get(k)) for k in ("start", "end"))
     if start or end:
         check(
@@ -81,7 +81,7 @@ def validate_rules(data):
                 re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", x, re.ASCII)
                 for x in (start, end)
             ),
-            "Beide Uhrzeiten angeben oder beide leer lassen.",
+            "invalid_window",
         )
     return {
         "username": user,
@@ -136,7 +136,7 @@ class Sessions:
         for key, limit in ((None, 40), (remote or "unknown", 6)):
             check(
                 len(self.attempts.get(key, ())) < limit,
-                "Zu viele Versuche. Bitte in einer Minute erneut versuchen.",
+                "too_many",
                 429,
             )
         self.attempts[None].append(now)
@@ -147,7 +147,7 @@ class Sessions:
         expected = account["password"] if account else self.dummy
         check(
             hmac.compare_digest(expected["digest"], digest["digest"]) and allowed,
-            "Anmeldung fehlgeschlagen oder außerhalb der Freigabezeit.",
+            "login_failed",
             403,
         )
         stamp = time.monotonic()
@@ -169,7 +169,7 @@ class Sessions:
             or window(account, now) != allowed
         ):
             self.tokens.pop(token, None)
-            raise Denied("Die Sitzung ist beendet. Bitte erneut anmelden.", 403)
+            raise Denied("expired", 403)
         return account
 
     def revoke(self, name):

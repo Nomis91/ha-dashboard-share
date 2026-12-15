@@ -1,8 +1,10 @@
+import {translator} from "./language.js";
 // Load the installed HA application. Only the data connection belongs to Dashboard Share.
 const host = window.parent;
 if (host === window || !host.dashboardShare) throw Error("No guest session");
 const { initial, locale, fetchData, service, subscribe, report } = host.dashboardShare(window);
 const path = initial.path;
+const t=translator(locale);
 document.documentElement.lang = locale;
 history.replaceState(null, "", "/" + path);
 window.name="ha-main-window";
@@ -23,12 +25,12 @@ const config = {
   allowlist_external_urls:[],config_source:"storage",safe_mode:false,recovery_mode:false,
   state:"RUNNING",external_url:null,internal_url:null,country:null
 };
-const user = {id:"guest",name:locale==="de"?"Gast":"Guest",is_admin:false,is_owner:false,credentials:[],
+const user = {id:"guest",name:t("guest"),is_admin:false,is_owner:false,credentials:[],
   mfa_modules:[],is_active:true,system_generated:false};
 const auth = {data:{hassUrl:location.origin,access_token:"",expires:Date.now()+86400000},accessToken:"",expired:false};
 const userData = {language:locale,showAdvanced:false,default_panel:path};
 function unsupported(type) {
-  throw Object.assign(new Error((locale==="de"?"Nicht freigegebene Gastfunktion · ":"Unavailable guest operation · ")+type),{code:"unauthorized"});
+  throw Object.assign(new Error(t("unsupported_op")+" · "+type),{code:"unauthorized"});
 }
 // Substitute only explicit state reads. Never send guest expressions to HA's template engine.
 const templateListeners=new Set();
