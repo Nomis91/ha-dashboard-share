@@ -98,19 +98,54 @@ class AccessTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(Denied):
             await self.call("detail", index=0)
 
-    async def test_layout_and_stale_request(self):
-        await self.setup_guest("guest", True)
+    async def test_native_config_and_states(self):
+        await self.setup_guest()
+        data = await self.call("open")
+        self.assertEqual(data["config"], self.s.source.config)
+        self.assertEqual(set(data["states"]), {LAMP, TEMP})
+        self.assertNotIn("never-export", str(data))
         with self.assertRaises(Denied):
-            await self.call("layout", order=[0, 0], names=["x", "y"])
-        await self.call("layout", order=[1, 0], names=["A", "B"])
-        self.assertEqual((await self.call("read"))["items"][0]["name"], "B")
-        self.assertEqual(
-            self.s.store.data["gast"]["grants"]["house"]["entities"], [LAMP, TEMP]
+            await self.call("control", domain="light", service="toggle", entity=LAMP)
+        del self.s.accounts["gast"]["grants"]["house"]["native"]
+        with self.assertRaises(Denied):
+            await self.call("open")
+
+    async def test_history_is_optional_and_scoped(self):
+        await self.setup_guest()
+        with self.assertRaises(Denied):
+            await self.call("history", entities=[TEMP])
+        self.s.accounts["gast"]["grants"]["house"]["history"] = True
+        data = await self.call("history", entities=[TEMP])
+        self.assertEqual(list(data["states"]), [TEMP])
+        for invalid in [[], [HIDDEN], [TEMP, HIDDEN]]:
+            with self.assertRaises(Denied):
+                await self.call("history", entities=invalid)
+
+    async def test_constrained_control(self):
+        await self.setup_guest()
+        self.s.accounts["gast"]["grants"]["house"]["control"] = True
+        await self.call(
+            "control",
+            entity=LAMP,
+            domain="light",
+            service="turn_on",
+            data={"brightness": 123},
         )
+        self.assertEqual(
+            self.s.source.called,
+            ("light", "turn_on", {"entity_id": LAMP, "brightness": 123}),
+        )
+        for invalid in [{"entity_id": HIDDEN}, {"area_id": "all"}, {"brightness": 900}]:
+            with self.assertRaises(Denied):
+                await self.call(
+                    "control",
+                    entity=LAMP,
+                    domain="light",
+                    service="turn_on",
+                    data=invalid,
+                )
         with self.assertRaises(Denied):
-            await self.call("detail", index=0)
-        with self.assertRaises(Denied):
-            await self.call("rename", index=0, name="A", label="")
+            await self.call("control", entity=HIDDEN, domain="light", service="turn_on")
 
     async def test_original_limited_change(self):
         await self.setup_guest("original")

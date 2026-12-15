@@ -3,29 +3,30 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Gastzugang · Dashboard Share</title>
+  <title>Dashboard Share</title>
   <link rel="stylesheet" href="/api/dashboard_share/style.css">
   <script type="module" src="/api/dashboard_share/guest.js"></script>
 </head>
 <body>
-  <header><strong>Dashboard Share</strong><button class="secondary" id="logout" hidden>Abmelden</button></header>
+  <header><strong>Dashboard Share</strong><select id="lang" aria-label="Sprache / Language"><option value="de">Deutsch</option><option value="en">English</option></select></header>
   <main>
     <div id="notice" role="status"></div>
     <form class="card login" id="login">
-      <svg viewBox="0 0 48 48" width="48" height="48" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"><path d="M5 22 24 6l19 16v19H5z"/><circle cx="24" cy="25" r="4"/><path d="M24 29v6"/></svg>
-      <h1>Gastzugang</h1>
-      <p class="muted">Melde dich mit deinen Gastdaten an.</p>
-      <label>Benutzername<input autocomplete="username" name="username" maxlength="48" required></label>
-      <label>Kennwort<input type="password" autocomplete="current-password" name="password" maxlength="256" required></label>
-      <button class="primary">Anmelden</button>
+      <h1></h1>
+      <label><span></span><input autocomplete="username" name="username" maxlength="48" required></label>
+      <label><span></span><input type="password" autocomplete="current-password" name="password" maxlength="256" required></label>
+      <button class="primary"></button>
     </form>
-    <section id="dashboard" hidden>
-      <nav class="actions"></nav>
-      <div class="bar"><h1></h1><div id="tools"></div></div>
-      <div id="tiles"></div>
-      <p class="muted" id="updated"></p>
-    </section>
   </main>
-  <dialog><form method="dialog"><div id="modal"></div><div class="actions"><button class="secondary">Schließen</button></div></form></dialog>
+  <section id="dashboard" hidden>
+    <div id="mount"></div>
+    <button id="options" class="secondary" aria-label="Dashboard Share">☰</button>
+    <dialog><div class="bar"><strong>Dashboard Share</strong><button id="close" class="secondary">×</button></div>
+      <nav class="actions"></nav>
+      <div id="tools"></div>
+      <p id="status" role="status"></p>
+      <button id="logout" class="danger"></button>
+    </dialog>
+  </section>
 </body>
 </html>

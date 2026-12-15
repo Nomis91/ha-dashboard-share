@@ -8,14 +8,16 @@ from pathlib import Path
 from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
+import hass_frontend
 from aiohttp import web
 
+FRONTEND = hass_frontend.where()
 ROOT = Path(__file__).resolve().parents[1] / "custom_components" / "dashboard_share"
 pkg = types.ModuleType("share")
 pkg.__path__ = [str(ROOT)]
 sys.modules["share"] = pkg
 
-from share.http_api import BASE, HEADERS, respond  # noqa: E402
+from share.http_api import BASE, HEADERS, PANEL_CSP, respond  # noqa: E402
 from share.service import Service  # noqa: E402
 
 NOW = datetime(2026, 12, 14, 14, 0, tzinfo=ZoneInfo("Europe/Berlin"))
@@ -72,6 +74,26 @@ class Source:
             ]
         }
 
+    async def native(self, key):
+        return {
+            "app": "/frontend_latest/"
+            + next((FRONTEND / "frontend_latest").glob("app.*.js")).name,
+            "version": "2026.12.2",
+            "path": "test-house",
+            "zone": "Europe/Berlin",
+            "units": {"temperature": "°C", "length": "km", "mass": "kg"},
+            "currency": "EUR",
+            "resources": [{"url": "/demo.js", "type": "module"}],
+            "modules": [],
+            "themes": {"themes": {}, "default_theme": "default"},
+        }
+
+    async def history(self, entities):
+        return {eid: [{"lu": NOW.timestamp(), "s": "20"}] for eid in entities}
+
+    async def control(self, *args):
+        self.called = args
+
     def state(self, eid):
         return self.states.get(eid)
 
@@ -111,7 +133,12 @@ def account(**overrides):
         "active": True,
         "minutes": 15,
         "grants": {
-            "house": {"edit": "none", "details": False, "entities": [TEMP, LAMP]}
+            "house": {
+                "native": True,
+                "edit": "none",
+                "details": False,
+                "entities": [TEMP, LAMP],
+            }
         },
     }
     return {**data, **overrides}
@@ -128,11 +155,36 @@ def app(service, admin=False):
 
     test.router.add_post(BASE + "/admin", request)
     test.router.add_post(BASE + "/session", request)
-    for name in ["admin.js", "guest", "guest.js", "style.css"]:
+    for name in [
+        "admin.js",
+        "guest",
+        "guest.js",
+        "style.css",
+        "panel.html",
+        "panel.js",
+        "language.js",
+    ]:
         file = ROOT / "www" / ("guest.html" if name == "guest" else name)
 
         async def asset(r, path=file):
-            return web.FileResponse(path, headers=HEADERS)
+            return web.FileResponse(
+                path,
+                headers=HEADERS
+                if path.name != "panel.html"
+                else {**HEADERS, "Content-Security-Policy": PANEL_CSP},
+            )
 
         test.router.add_get(BASE + "/" + name, asset)
+    for folder in ("frontend_latest", "static"):
+        test.router.add_static("/" + folder, FRONTEND / folder)
+
+    async def demo(r):
+        return web.Response(
+            content_type="text/javascript",
+            text="""customElements.define("demo-test",class extends HTMLElement {
+            setConfig(cfg){this.textContent=cfg.title}
+        })""",
+        )
+
+    test.router.add_get("/demo.js", demo)
     return test

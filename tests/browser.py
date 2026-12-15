@@ -18,6 +18,7 @@ async def admin_page(request):
       <script type="module">
         import "/api/dashboard_share/admin.js";
         document.querySelector("dashboard-share-admin").hass = {
+          language: location.search.includes("en") ? "en":"de",
           async callApi(method,path,body) {
             const r = await fetch('/api/'+path,{method,headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
             const data = await r.json();
@@ -32,6 +33,16 @@ async def admin_page(request):
 
 async def main():
     service = fixture()
+    view = service.source.config["views"][0]
+    view["type"] = "sections"
+    section = view["sections"][0]
+    section["type"] = "grid"
+    section["cards"][0].pop("tap_action")
+    section["cards"][-1] = {"type": "custom:demo-test", "title": "Custom works"}
+    service.source.config["views"][1] = {
+        "title": "Second",
+        "cards": [{"type": "markdown", "content": "Hello Lovelace"}],
+    }
     test = app(service, admin=True)
     test.router.add_get("/", admin_page)
     async with TestServer(test, host="127.0.0.1") as server, async_playwright() as pw:
@@ -48,50 +59,67 @@ async def main():
         await page.locator("[name=password]").fill(PASSWORD)
         await page.get_by_text("Wohnung", exact=True).click()
         await page.get_by_text("Alle / keine").click()
-        await page.locator("select").select_option("guest")
+        await page.get_by_text("Vollständige Lovelace-Konfiguration freigeben").click()
+        await page.get_by_text("Schalten und Lichtsteuerung", exact=False).click()
+        await page.locator("select").select_option("original")
         await page.get_by_text("Entitäten anklickbar", exact=False).click()
         await page.locator("[type=submit]").click()
         await expect(page.get_by_text("Sperren")).to_be_visible()
         guest = await browser.new_page(viewport={"width": 375, "height": 810})
         guest.set_default_timeout(6000)
         guest.on("pageerror", lambda e: errors.append(str(e)))
-        await guest.goto(str(server.make_url(BASE + "/guest")))
 
-        async def sign_in():
+        async def sign_in(locale):
+            await guest.goto(str(server.make_url(BASE + "/guest?lang=" + locale)))
             await guest.locator("[name=username]").fill("gast")
             await guest.locator("[name=password]").fill(PASSWORD)
-            await guest.get_by_text("Anmelden", exact=True).click()
-            await expect(
-                guest.get_by_text("Raumtemperatur", exact=True)
-            ).to_be_visible()
+            await guest.get_by_text(
+                "Anmelden" if locale == "de" else "Sign in", exact=True
+            ).click()
+            frame = guest.frame_locator("iframe")
+            await expect(frame.locator("hui-tile-card")).to_be_visible(timeout=18000)
+            await expect(frame.locator("hui-entities-card")).to_be_visible()
+            await expect(frame.get_by_text("Custom works")).to_be_visible()
+            await expect(frame.get_by_role("tab", name="Wohnbereich")).to_be_visible()
+            return frame
 
-        await sign_in()
-        await guest.locator(".contents").first.click()
-        await expect(guest.locator("dialog")).to_contain_text("sensor.room")
-        await guest.get_by_text("Schließen").click()
-        await guest.get_by_text("Bearbeiten").click()
-        await guest.locator("#tiles input").first.fill("Lounge")
-        await guest.get_by_text("↓").first.click()
-        await guest.get_by_text("Speichern").click()
-        await expect(guest.locator(".contents").last).to_contain_text("Lounge")
-        assert await guest.evaluate(
-            "document.documentElement.scrollWidth <= innerWidth"
-        )
+        frame = await sign_in("de")
+        await frame.get_by_role("switch").first.press("Space")
+        await guest.wait_for_timeout(500)
+        assert service.source.called[0] == "light", service.source.called
+        await frame.locator("hui-tile-card").click()
+        await expect(frame.get_by_role("dialog")).to_be_visible()
+        await frame.get_by_role("button", name="Schließen").first.click()
+        await frame.get_by_role("tab", name="Second").click()
+        await expect(frame.get_by_text("Hello Lovelace")).to_be_visible()
+        assert BASE + "/guest" in guest.url
+        await guest.locator("#options").click()
+        await expect(guest.get_by_text("Umbenennen")).to_be_visible()
         await guest.get_by_text("Abmelden").click()
-        await page.reload()
-        await page.get_by_role("button", name="Bearbeiten").click()
+        await page.goto(str(server.make_url("/?en")))
+        await page.get_by_role("button", name="Edit", exact=True).click()
         await page.locator("select").select_option("none")
-        await page.get_by_text("Entitäten anklickbar", exact=False).click()
+        await page.get_by_text("Clickable entities", exact=False).click()
         await page.locator("[type=submit]").click()
-        await expect(page.get_by_text("Sperren")).to_be_visible()
-        await sign_in()
-        await expect(guest.locator("button.contents, #tools button")).to_have_count(0)
-        await page.get_by_text("Sperren").click()
+        await expect(page.get_by_text("Disable", exact=True)).to_be_visible()
+        frame = await sign_in("en")
+        assert (
+            await guest.frames[1].evaluate(
+                "document.querySelector('home-assistant').hass.language"
+            )
+            == "en"
+        )
+        await frame.locator("hui-tile-card").click()
+        await guest.wait_for_timeout(600)
+        await expect(frame.get_by_role("dialog")).to_have_count(0)
+        await page.get_by_text("Disable", exact=True).click()
         await expect(guest.locator("#login")).to_be_visible(timeout=14000)
-        await expect(guest.locator("#tiles")).to_be_empty()
+        await expect(guest.locator("#mount")).to_be_empty()
         assert not errors, errors
         await browser.close()
-        print("Admin, mobile guest, details, layout, read-only and revocation passed.")
+        print(
+            "DE/EN admin and guest, native Lovelace, custom resource, details, navigation, revocation passed."
+        )
 
 
 if __name__ == "__main__":

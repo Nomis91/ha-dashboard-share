@@ -13,6 +13,8 @@ jobs:
       - run: |
           python3 -m venv .venv
           .venv/bin/pip install aiohttp tzdata playwright
+          .venv/bin/pip install --target .test-ui --no-deps --python-version 3.14 home-assistant-frontend==20261125.6
+          export PYTHONPATH=$PWD/.test-ui
           .venv/bin/python -m unittest discover -s tests -v
           BROWSER_CHANNEL=chrome .venv/bin/python tests/browser.py
   home-assistant:

@@ -21,7 +21,7 @@ async def check_routes(hass, password):
     async with ClientSession() as client:
         async with client.get(base + "/guest") as response:
             assert response.status == 200, response.status
-            assert "Gastzugang" in await response.text()
+            assert "Dashboard Share" in await response.text()
         for groups, expected in [([GROUP_ID_ADMIN], 200), ([], 403)]:
             user = await hass.auth.async_create_user(
                 "Test " + str(expected), group_ids=groups
@@ -50,6 +50,16 @@ async def check_routes(hass, password):
         ) as response:
             assert response.status == 200, response.status
             assert (await response.json())["items"][0]["value"] == "21"
+        async with client.post(
+            base + "/session",
+            json={"op": "open", "board": "storage:test"},
+            headers={"X-Guest-Session": guest},
+        ) as response:
+            assert response.status == 200, response.status
+            config = await response.json()
+            assert config["config"]["views"][0]["cards"][0]["type"] == "tile"
+        async with client.get("http://127.0.0.1:8123" + config["app"]) as response:
+            assert response.status == 200, response.status
         print("HTTP guest login, live state, admin and non-admin passed.")
 
 
@@ -59,7 +69,8 @@ async def run(folder):
     loader.async_setup(hass)
     hass.config.skip_pip = True
     assert await bootstrap.async_from_config_dict(
-        {"frontend": {}, "lovelace": {}}, hass
+        {"frontend": {}, "lovelace": {}, "recorder": {"db_url": "sqlite:///:memory:"}},
+        hass,
     )
     await hass.async_start()
     try:
@@ -103,6 +114,8 @@ async def run(folder):
                     "storage:test": {
                         "entities": ["sensor.test"],
                         "edit": "original",
+                        "native": True,
+                        "history": True,
                         "details": True,
                     }
                 },
@@ -112,6 +125,16 @@ async def run(folder):
         login = await service.guest(
             {"op": "login", "username": "gast", "password": password}, "", "localhost"
         )
+        native = await service.guest(
+            {"op": "open", "board": "storage:test"}, login["token"], "localhost"
+        )
+        history = await service.guest(
+            {"op": "history", "board": "storage:test", "entities": ["sensor.test"]},
+            login["token"],
+            "localhost",
+        )
+        assert "states" in history
+        assert native["app"].endswith(".js") and "sensor.test" in native["states"]
         data = await service.guest(
             {"op": "read", "board": "storage:test"}, login["token"], "localhost"
         )

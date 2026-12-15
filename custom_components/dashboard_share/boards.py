@@ -1,4 +1,4 @@
-"""Project Lovelace onto explicit entity references. Never render arbitrary card data."""
+"""Index Lovelace references for state and write permissions."""
 
 import re
 from collections import Counter
@@ -151,50 +151,35 @@ def details(state):
     }
 
 
-def validate_grant(request, previous, refs, storage):
+def validate_grant(request, refs, storage):
     ids = request.get("entities")
     check(
         isinstance(ids, list)
-        and 1 <= len(ids) <= 500
+        and len(ids) <= 500
         and all(isinstance(eid, str) and eid in refs for eid in ids)
         and len(set(ids)) == len(ids),
-        "Je Dashboard 1–500 gültige Entitäten auswählen.",
+        "Je Dashboard 0–500 gültige Entitäten auswählen.",
     )
     mode = request.get("edit")
-    check(
-        mode in ("none", "guest", "original") and type(request.get("details")) is bool
-    )
+    check(mode in ("none", "original") and type(request.get("details")) is bool)
     if mode == "original":
         check(
             storage and any(refs[eid]["card"] is not None for eid in ids),
             "Keine direkt bearbeitbaren Karten im ausgewählten Storage-Dashboard.",
         )
-    aliases = previous.get("aliases", {}) if mode == "guest" else {}
+    check(
+        request.get("native") is True
+        and type(request.get("control", False)) is bool
+        and type(request.get("history", False)) is bool,
+        "Bitte die Freigabe der vollständigen Dashboard-Konfiguration bestätigen.",
+    )
     return {
         "entities": ids,
         "edit": mode,
         "details": request["details"],
-        "aliases": {k: v for k, v in aliases.items() if k in ids},
-    }
-
-
-def edit_guest(grant, request):
-    order = request.get("order")
-    names = request.get("names")
-    ids = grant["entities"]
-    check(
-        isinstance(order, list)
-        and all(type(i) is int for i in order)
-        and sorted(order) == list(range(len(ids)))
-    )
-    check(isinstance(names, list) and len(names) == len(ids))
-    aliases = {
-        eid: string(label, 80).strip() for eid, label in zip(ids, names, strict=True)
-    }
-    return {
-        **grant,
-        "entities": [ids[i] for i in order],
-        "aliases": {eid: v for eid, v in aliases.items() if v},
+        "native": True,
+        "control": request.get("control", False),
+        "history": request.get("history", False),
     }
 
 

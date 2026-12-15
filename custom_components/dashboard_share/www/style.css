@@ -56,3 +56,10 @@ button.contents:hover {background:var(--light)}
   :host,body{--paper:#172631;--bg:#0e1a21;--ink:#eef7ff;--muted:#afc5d0;--stroke:#32444e;--accent:#78e1c8;--light:#203f40;color-scheme:dark}
   .danger{color:#ff95a8}
 }
+
+#lang{width:auto;margin:0}
+#dashboard,#mount,#mount iframe{position:fixed;inset:0;width:100%;height:100%;border:0;background:var(--bg)}
+#options{position:fixed;bottom:env(safe-area-inset-bottom,0);right:0;margin:12px;border-radius:50%;box-shadow:0 2px 6px #0003}
+#options:not(:focus):not(:hover){opacity:.7}
+dialog #tools{display:block}
+dialog{max-height:85dvh;overflow:auto}

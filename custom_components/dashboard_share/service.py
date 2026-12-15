@@ -5,7 +5,7 @@ import hmac
 import json
 import secrets
 
-from . import boards
+from . import boards, native
 from .access import Sessions, check, password_hash, string, validate_rules
 
 
@@ -101,7 +101,6 @@ class Service:
                 isinstance(grants, dict) and 1 <= len(grants) <= 30,
                 "Bitte Dashboard auswählen.",
             )
-            previous = existing["grants"] if existing else {}
             account["grants"] = {}
             for key, grant in grants.items():
                 check(key in catalog and isinstance(grant, dict))
@@ -110,7 +109,7 @@ class Service:
                     k: v for k, v in refs.items() if self.source.state(k) is not None
                 }
                 account["grants"][key] = boards.validate_grant(
-                    grant, previous.get(key, {}), available, catalog[key]["storage"]
+                    grant, available, catalog[key]["storage"]
                 )
             password = string(data.get("password", ""), 256)
             if not existing or password:
@@ -151,7 +150,11 @@ class Service:
             user = self.authorized(token)
             grants = user["grants"]
             catalog = self.source.catalog()
-            available = {k: catalog[k]["title"] for k in grants if k in catalog}
+            available = {
+                k: catalog[k]["title"]
+                for k in grants
+                if k in catalog and grants[k].get("native") is True
+            }
             if op == "list":
                 return {"boards": available}
             key = string(data.get("board"))
@@ -160,12 +163,12 @@ class Service:
             mode = grant["edit"]
             if op == "detail":
                 check(grant["details"], status=403)
-            elif op == "layout":
-                check(mode == "guest", status=403)
+            elif op == "control":
+                check(grant.get("control") is True, status=403)
             elif op in ("rename", "move"):
                 check(mode == "original" and catalog[key]["storage"], status=403)
             else:
-                check(op == "read")
+                check(op in ("read", "open", "update", "history", "forecast"))
             config = await self.source.load(key)
             refs = boards.references(config)
             self.authorized(token)
@@ -173,6 +176,63 @@ class Service:
             revision = hmac.digest(
                 self.revision_key, json.dumps(grant, sort_keys=True).encode(), "sha256"
             ).hex()
+            if op in ("open", "update"):
+                metadata = await self.source.native(key) if op == "open" else {}
+                self.authorized(token)
+                states = {
+                    eid: native.compressed(state, grant["details"])
+                    for eid in ids
+                    if eid in refs and (state := self.source.state(eid)) is not None
+                }
+                return {
+                    **metadata,
+                    "config": config,
+                    "title": available[key],
+                    "states": states,
+                    "details": grant["details"],
+                    "edit": mode,
+                    "control": grant["control"],
+                    "history": grant["history"],
+                    "revision": revision,
+                }
+            if op == "history":
+                requested = data.get("entities")
+                check(
+                    grant["history"]
+                    and isinstance(requested, list)
+                    and 1 <= len(requested) <= 16
+                    and all(
+                        isinstance(eid, str) and eid in ids and eid in refs
+                        for eid in requested
+                    ),
+                    status=403,
+                )
+                result = await self.source.history(requested)
+                self.authorized(token)
+                return {"states": result}
+            if op == "forecast":
+                eid = string(data.get("entity"), 256)
+                kind = data.get("kind")
+                check(
+                    eid.startswith("weather.")
+                    and eid in ids
+                    and eid in refs
+                    and kind in ("hourly", "daily", "twice_daily"),
+                    status=403,
+                )
+                result = await self.source.forecast(eid, kind)
+                self.authorized(token)
+                return {"type": kind, "forecast": result}
+            if op == "control":
+                eid = string(data.get("entity"), 256)
+                check(
+                    eid in ids
+                    and eid in refs
+                    and (state := self.source.state(eid)) is not None,
+                    status=403,
+                )
+                await self.source.control(*native.action(state, data))
+                return {}
             if op == "read":
                 items = []
                 indices = {eid: i for i, eid in enumerate(ids)}
@@ -182,9 +242,7 @@ class Service:
                         continue
                     if eid not in refs or (state := self.source.state(eid)) is None:
                         continue
-                    item = boards.tile(
-                        state, refs[eid], indices[eid], mode, grant["aliases"].get(eid)
-                    )
+                    item = boards.tile(state, refs[eid], indices[eid], mode, None)
                     if mode == "original" and item["editable"]:
                         item["label"] = refs[eid]["label"]
                         for direction, other in boards.neighbors(
@@ -205,18 +263,6 @@ class Service:
                 "Ansicht wurde geändert. Bitte neu laden.",
                 409,
             )
-            if op == "layout":
-                updated = boards.edit_guest(grant, data)
-                await self.commit(
-                    user["username"],
-                    {
-                        **user,
-                        "grants": {**grants, key: updated},
-                        "version": secrets.token_hex(12),
-                    },
-                    revoke=False,
-                )
-                return {}
             i = data.get("index")
             check(type(i) is int and 0 <= i < len(ids) and ids[i] in refs, status=403)
             eid = ids[i]
