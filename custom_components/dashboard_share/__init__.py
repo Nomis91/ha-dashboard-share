@@ -13,18 +13,19 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import __version__
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers.json import json_dumps
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .access import Denied, check
-from .http_api import BASE, HEADERS, PANEL_CSP, respond
+from .http_api import BASE, HEADERS, PANEL_CSP, ShareEncoder, encode_response, respond
 from .i18n import load_catalogs, public_catalogs, translate
 from .service import Service
 
 type ShareEntry = ConfigEntry[Service]
 
 DOMAIN = "dashboard_share"
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 PANEL = "dashboard-share"
 FILES = {
     "guest": "text/html",
@@ -179,9 +180,7 @@ class ShareView(HomeAssistantView):
     async def post(self, request):
         entries = self.hass.config_entries.async_loaded_entries(DOMAIN)
         service = entries[0].runtime_data if len(entries) == 1 else None
-        return await respond(
-            request, service, self.catalogs, admin=self.requires_auth, dumps=json_dumps
-        )
+        return await respond(request, service, self.catalogs, admin=self.requires_auth)
 
 
 class AdminView(ShareView):
@@ -221,7 +220,9 @@ async def async_setup(hass, config):
     hass.http.register_view(GuestView(hass, catalogs))
     for name in FILES:
         if name == "languages.json":
-            hass.http.register_view(Asset(name, json_dumps(public_catalogs(catalogs))))
+            hass.http.register_view(
+                Asset(name, encode_response(public_catalogs(catalogs)))
+            )
             continue
         path = (
             Path(__file__).parent / "www" / ("guest.html" if name == "guest" else name)
@@ -233,7 +234,12 @@ async def async_setup(hass, config):
 
 def _store(hass, entry):
     return Store(
-        hass, 1, f"{DOMAIN}.{entry.entry_id}", private=True, atomic_writes=True
+        hass,
+        1,
+        f"{DOMAIN}.{entry.entry_id}",
+        private=True,
+        atomic_writes=True,
+        encoder=ShareEncoder,
     )
 
 

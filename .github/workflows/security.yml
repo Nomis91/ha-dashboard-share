@@ -56,4 +56,15 @@ jobs:
         run: |
           python -m venv .checks
           .checks/bin/python -m pip install -r requirements-checks.txt
-          .checks/bin/pip-audit --strict --disable-pip --no-deps --progress-spinner off -r "$RUNNER_TEMP/runtime.txt"
+          set -o pipefail
+          {
+            echo '### Home Assistant · Stable'
+            echo 'Versions from the official image and PyPI advisory results'
+            echo '```text'
+            cat "$RUNNER_TEMP/runtime.txt"
+          } >> "$GITHUB_STEP_SUMMARY"
+          status=0
+          .checks/bin/pip-audit --strict --disable-pip --no-deps --progress-spinner off \
+            -r "$RUNNER_TEMP/runtime.txt" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY" || status=$?
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"

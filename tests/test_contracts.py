@@ -4,10 +4,13 @@ import ast
 import json
 import re
 import unittest
+from datetime import date
+from types import MappingProxyType
 
 from aiohttp.test_utils import TestClient, TestServer
 from support import BASE, ROOT, app, fixture
 
+from share.http_api import encode_response
 from share.i18n import language, load_catalogs, translate
 
 
@@ -84,6 +87,21 @@ class LanguageTests(unittest.TestCase):
             '"' + hacs["homeassistant"] + '"',
             (root / ".github/workflows/test.yml").read_text(encoding="utf-8"),
         )
+
+
+class JsonContracts(unittest.TestCase):
+    def test_api_uses_standard_json_with_ha_types(self):
+        data = {
+            "date": date(2026, 12, 16),
+            "attributes": MappingProxyType({"name": "Küche"}),
+            "modes": frozenset(["off"]),
+        }
+        self.assertEqual(
+            json.loads(encode_response(data)),
+            {"date": "2026-12-16", "attributes": {"name": "Küche"}, "modes": ["off"]},
+        )
+        with self.assertRaises(ValueError):
+            encode_response({"invalid": float("inf")})
 
 
 class HttpContracts(unittest.IsolatedAsyncioTestCase):

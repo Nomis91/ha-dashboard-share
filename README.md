@@ -4,6 +4,10 @@
 
 ## Deutsch
 
+**Version 0.3.0** · [Sicherheit und offene Meldungen](SECURITY.md#deutsch) · [Neue Sprachen und Funktionen](CONTRIBUTING.md#deutsch)
+
+Bei unbekannter Sprache oder fehlenden Texten verwendet Dashboard Share Englisch. Regionale Varianten wie `de-AT` verwenden die Basissprache, sofern es keinen eigenen Katalog gibt. Ohne Linkvorgabe verwendet die Gastanmeldung die Browsersprache.
+
 Dashboard Share stellt ausgewählte Lovelace-Dashboards über eigene Gastkonten bereit. Seit Version 0.2.0 lädt der Gastbrowser die Lovelace-Oberfläche aus deiner Home-Assistant-Installation, die gespeicherte Originalkonfiguration, die Themes und die registrierten lokalen Dashboard-Ressourcen. Lovelace selbst platziert Ansichten, Abschnitte, Stapel, Badges und Karten. Dadurch gelten auch die üblichen Unterschiede zwischen Mobilgerät und Desktop.
 
 **Vor einer Freigabe prüfen**
@@ -49,6 +53,10 @@ Der Server prüft jede Anfrage. Im aktiven Browser kommen neue Werte etwa alle v
 Verwende HTTPS oder einen vertrauenswürdigen VPN-Zugang, ein separates Browserprofil ohne angemeldeten HA-Benutzer und individuelle Gastkennwörter. Bereits vorhandene Home-Assistant-Konten behalten ihre eigenen Zugriffsrechte. Die Integration speichert Kennwörter als scrypt-Hash mit individuellem Salt und hält Sitzungstokens im Arbeitsspeicher. Es gelten sechs Anmeldeversuche je IP und 40 insgesamt pro Minute, einschließlich erfolgreicher Anmeldungen.
 
 ## English
+
+**Version 0.3.0** · [Security and open advisories](SECURITY.md#english) · [Adding languages and features](CONTRIBUTING.md#english)
+
+Dashboard Share falls back to English for unknown languages and missing messages. Regional variants such as `de-AT` use the base language if no exact catalog exists. Guest sign-in uses the browser language unless the link specifies a language.
 
 Dashboard Share provides separate guest accounts for selected Lovelace dashboards. Starting with 0.2.0 the guest browser loads the Lovelace frontend from your Home Assistant installation, the saved original configuration, themes and registered local dashboard resources. Lovelace arranges views, sections, stacks, badges and cards. Its normal responsive layout applies on desktop and mobile.
 

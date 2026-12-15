@@ -1,6 +1,9 @@
 """HTTP boundary shared with integration tests."""
 
 import json
+from collections.abc import Mapping
+from datetime import date, time
+from pathlib import Path
 
 from aiohttp import web
 
@@ -17,11 +20,36 @@ HEADERS = {
 }
 
 
+class ShareEncoder(json.JSONEncoder):
+    """Use the standard library for our API and account-store serialization."""
+
+    def default(self, obj):
+        if isinstance(obj, (date, time)):
+            return obj.isoformat()
+        if isinstance(obj, (set, frozenset)):
+            return list(obj)
+        if isinstance(obj, Mapping):
+            return dict(obj)
+        if isinstance(obj, Path):
+            return obj.as_posix()
+        return super().default(obj)
+
+
+def encode_response(data):
+    return json.dumps(
+        data,
+        cls=ShareEncoder,
+        ensure_ascii=True,
+        allow_nan=False,
+        separators=(",", ":"),
+    )
+
+
 def reject_constant(_value):
     raise ValueError("Non-finite JSON value")
 
 
-async def respond(request, service, catalogs, *, admin=False, dumps=json.dumps):
+async def respond(request, service, catalogs, *, admin=False):
     lang = "en"
     try:
         check(
@@ -54,7 +82,7 @@ async def respond(request, service, catalogs, *, admin=False, dumps=json.dumps):
             result = await service.guest(
                 data, request.headers.get("X-Guest-Session", ""), request.remote
             )
-        return web.json_response(result, headers=HEADERS, dumps=dumps)
+        return web.json_response(result, headers=HEADERS, dumps=encode_response)
     except Denied as err:
         return web.json_response(
             {
@@ -63,6 +91,7 @@ async def respond(request, service, catalogs, *, admin=False, dumps=json.dumps):
             },
             status=err.status,
             headers=HEADERS,
+            dumps=encode_response,
         )
 
 
