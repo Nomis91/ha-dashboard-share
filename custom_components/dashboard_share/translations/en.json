@@ -1,0 +1,11 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Set up Dashboard Share",
+        "description": "Adds an administrator panel and an empty guest sign-in page. No dashboards are shared until you select them."
+      }
+    },
+    "abort": { "already_configured": "Dashboard Share is already configured." }
+  }
+}

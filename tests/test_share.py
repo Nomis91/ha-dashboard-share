@@ -1,0 +1,183 @@
+import unittest
+from datetime import timedelta
+from unittest.mock import patch
+
+from aiohttp.test_utils import TestClient, TestServer
+from support import BASE, HIDDEN, LAMP, NOW, PASSWORD, TEMP, account, app, fixture
+
+from share.access import Denied, validate_rules, window
+
+
+class TimeTests(unittest.TestCase):
+    def test_overnight_and_date_bounds(self):
+        a = account(
+            days=[0], start="22:00", end="06:00", first="2026-12-14", last="2026-12-15"
+        )
+        monday = NOW.replace(hour=22)
+        self.assertTrue(window(a, monday))
+        self.assertFalse(window(a, monday - timedelta(minutes=1)))
+        self.assertTrue(window(a, monday + timedelta(hours=7, minutes=59)))
+        self.assertFalse(window(a, monday + timedelta(hours=8)))
+        a["last"] = "2026-12-14"
+        self.assertFalse(window(a, monday + timedelta(hours=3)))
+
+    def test_invalid_rules(self):
+        for changes in (
+            {"days": []},
+            {"days": [False]},
+            {"minutes": 0},
+            {"start": "12:00"},
+            {"first": "2026-02-29"},
+            {"first": "2027-01-01", "last": "2026-12-15"},
+            {"start": "05:00", "end": "05:00"},
+            {"active": "on"},
+        ):
+            with self.subTest(changes=changes), self.assertRaises(Denied):
+                validate_rules(account(**changes))
+
+    def test_daylight_saving(self):
+        a = account(days=[6], start="02:00", end="03:00")
+        sunday = NOW.replace(month=10, day=25, hour=2, minute=30)
+        for fold in (0, 1):
+            self.assertTrue(window(a, sunday.replace(fold=fold)))
+
+
+class AccessTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.s = fixture()
+        self.token = ""
+        self.rev = None
+
+    async def setup_guest(self, mode="none", details=False, **rules):
+        data = account(**rules)
+        data["grants"]["house"].update(edit=mode, details=details)
+        await self.s.admin(data)
+        self.token = (await self.call("login", username="gast", password=PASSWORD))[
+            "token"
+        ]
+        self.rev = (await self.call("read"))["revision"]
+
+    async def call(self, op, **args):
+        return await self.s.guest(
+            {"board": "house", "revision": self.rev, "op": op, **args},
+            self.token,
+            "127.0.0.1",
+        )
+
+    async def test_password_and_read_only(self):
+        await self.setup_guest()
+        self.assertNotIn(PASSWORD, str(self.s.store.data))
+        self.assertNotIn("digest", str(await self.s.admin({"op": "list"})))
+        self.assertEqual((await self.call("list"))["boards"], {"house": "Wohnung"})
+        data = str(await self.call("read"))
+        for key in ["secret", "tap_action", "device_class", TEMP, "attributes"]:
+            self.assertNotIn(key, data)
+        for op, params in [
+            ("detail", {"index": 0}),
+            ("layout", {}),
+            ("rename", {}),
+            ("read", {"board": "other"}),
+            ("login", {"username": "gast", "password": "wrong"}),
+        ]:
+            with self.assertRaises(Denied):
+                await self.call(op, **params)
+        await self.call("logout")
+        with self.assertRaises(Denied):
+            await self.call("read")
+
+    async def test_detail_and_removed_entities(self):
+        await self.setup_guest(details=True)
+        detail = await self.call("detail", index=0)
+        self.assertEqual(detail["entity"], TEMP)
+        self.assertNotIn("secret", detail["attributes"])
+        for index in [-1, False, 2]:
+            with self.assertRaises(Denied):
+                await self.call("detail", index=index)
+        self.s.source.config["views"][0]["sections"][0]["cards"] = [{"entity": HIDDEN}]
+        self.assertFalse((await self.call("read"))["items"])
+        with self.assertRaises(Denied):
+            await self.call("detail", index=0)
+
+    async def test_layout_and_stale_request(self):
+        await self.setup_guest("guest", True)
+        with self.assertRaises(Denied):
+            await self.call("layout", order=[0, 0], names=["x", "y"])
+        await self.call("layout", order=[1, 0], names=["A", "B"])
+        self.assertEqual((await self.call("read"))["items"][0]["name"], "B")
+        self.assertEqual(
+            self.s.store.data["gast"]["grants"]["house"]["entities"], [LAMP, TEMP]
+        )
+        with self.assertRaises(Denied):
+            await self.call("detail", index=0)
+        with self.assertRaises(Denied):
+            await self.call("rename", index=0, name="A", label="")
+
+    async def test_original_limited_change(self):
+        await self.setup_guest("original")
+        for idx, name in [(1, "Test"), (0, "<img>")]:
+            with self.assertRaises(Denied):
+                await self.call("rename", index=idx, name=name, label="")
+        await self.call("rename", index=0, name="Wintergarten", label="")
+        card = self.s.source.config["views"][0]["sections"][0]["cards"][0]
+        self.assertEqual(card["name"], "Wintergarten")
+        self.assertEqual(card["entity"], TEMP)
+        self.assertIn("tap_action", card)
+        with self.assertRaises(Denied):
+            await self.call("rename", index=0, name="Alt", label="")
+
+    async def test_disable_and_revoke(self):
+        await self.setup_guest()
+        a = self.s.accounts["gast"]
+        await self.s.admin(
+            {"op": "disable", "username": "gast", "version": a["version"]}
+        )
+        with self.assertRaises(Denied):
+            await self.call("read")
+        with self.assertRaises(Denied):
+            await self.call("login", username="gast", password=PASSWORD)
+
+    async def test_expiry(self):
+        await self.setup_guest(minutes=1)
+        with (
+            patch("share.access.time.monotonic", return_value=float("inf")),
+            self.assertRaises(Denied),
+        ):
+            await self.call("read")
+
+    async def test_schedule_enforced_mid_session(self):
+        await self.setup_guest(start="14:00", end="14:01")
+        self.s.now = lambda: NOW + timedelta(minutes=1)
+        with self.assertRaises(Denied):
+            await self.call("read")
+
+    async def test_grant_validation(self):
+        for entity in (HIDDEN, "unknown.invalid"):
+            data = account()
+            data["grants"]["house"]["entities"] = [entity]
+            with self.assertRaises(Denied):
+                await self.s.admin(data)
+
+    async def test_throttle(self):
+        for i in range(6):
+            self.s.sessions.throttle("client")
+        with self.assertRaises(Denied) as err:
+            self.s.sessions.throttle("client")
+        self.assertEqual(err.exception.status, 429)
+
+    async def test_http(self):
+        await self.setup_guest()
+        async with TestClient(TestServer(app(self.s))) as c:
+            r = await c.post(BASE + "/admin", json={"op": "list"})
+            self.assertEqual(r.status, 403)
+            r = await c.post(BASE + "/session", json={"op": "list"})
+            self.assertEqual(r.status, 403)
+            r = await c.post(
+                BASE + "/session",
+                json={"op": "read", "board": "house"},
+                headers={"X-Guest-Session": self.token},
+            )
+            self.assertEqual(r.status, 200)
+            self.assertEqual(r.headers["Cache-Control"], "no-store")
+            self.assertTrue((await r.json())["items"])
+            r = await c.post(BASE + "/session", data="not json")
+            self.assertEqual(r.status, 415)

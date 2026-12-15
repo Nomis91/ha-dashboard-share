@@ -1,0 +1,11 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Dashboard Share einrichten",
+        "description": "Erstellt den Admin-Bereich Freigaben und eine leere Gastanmeldung. Dashboards werden erst nach deiner Auswahl freigegeben."
+      }
+    },
+    "abort": { "already_configured": "Dashboard Share ist bereits eingerichtet." }
+  }
+}

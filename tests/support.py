@@ -1,0 +1,138 @@
+"""Exercise the actual service and HTTP boundary with synthetic Home Assistant data."""
+
+import asyncio
+import sys
+import types
+from datetime import datetime
+from pathlib import Path
+from types import SimpleNamespace
+from zoneinfo import ZoneInfo
+
+from aiohttp import web
+
+ROOT = Path(__file__).resolve().parents[1] / "custom_components" / "dashboard_share"
+pkg = types.ModuleType("share")
+pkg.__path__ = [str(ROOT)]
+sys.modules["share"] = pkg
+
+from share.http_api import BASE, HEADERS, respond  # noqa: E402
+from share.service import Service  # noqa: E402
+
+NOW = datetime(2026, 12, 14, 14, 0, tzinfo=ZoneInfo("Europe/Berlin"))
+TEMP = "sensor.room"
+LAMP = "light.room"
+HIDDEN = "sensor.secret"
+PASSWORD = "fixture-only-password"
+
+
+class Source:
+    def __init__(self):
+        self.config = {
+            "views": [
+                {
+                    "title": "Wohnbereich",
+                    "sections": [
+                        {
+                            "cards": [
+                                {
+                                    "type": "tile",
+                                    "entity": TEMP,
+                                    "tap_action": {"target": {"entity_id": HIDDEN}},
+                                },
+                                {"type": "entities", "entities": [LAMP]},
+                                {
+                                    "type": "tile",
+                                    "visibility": [{"condition": "user"}],
+                                    "entity": HIDDEN,
+                                },
+                            ]
+                        }
+                    ],
+                },
+                {"title": "Privat", "visible": False, "cards": [{"entity": HIDDEN}]},
+            ]
+        }
+        self.states = {
+            eid: SimpleNamespace(
+                entity_id=eid,
+                state=value,
+                last_updated=NOW,
+                last_changed=NOW,
+                attributes={
+                    "friendly_name": name,
+                    "unit_of_measurement": unit,
+                    "device_class": "temperature",
+                    "secret": "never-export",
+                },
+            )
+            for eid, value, name, unit in [
+                (TEMP, "21.7", "Raumtemperatur", "°C"),
+                (LAMP, "on", "Stehlampe", ""),
+                (HIDDEN, "secret", "Vertraulich", ""),
+            ]
+        }
+
+    def state(self, eid):
+        return self.states.get(eid)
+
+    def catalog(self):
+        return {
+            "house": {"title": "Wohnung", "storage": True},
+            "other": {"title": "Privat", "storage": False},
+        }
+
+    async def load(self, key):
+        return self.config
+
+    async def rename(self, key, original, updated):
+        assert self.config == original
+        self.config = updated
+
+
+class Store:
+    async def async_save(self, accounts):
+        self.data = accounts
+
+
+def fixture():
+    return Service(Source(), Store(), {}, lambda: NOW, asyncio.to_thread)
+
+
+def account(**overrides):
+    data = {
+        "op": "save",
+        "username": "gast",
+        "password": PASSWORD,
+        "days": list(range(7)),
+        "start": "",
+        "end": "",
+        "first": "",
+        "last": "",
+        "active": True,
+        "minutes": 15,
+        "grants": {
+            "house": {"edit": "none", "details": False, "entities": [TEMP, LAMP]}
+        },
+    }
+    return {**data, **overrides}
+
+
+def app(service, admin=False):
+    test = web.Application()
+
+    async def request(r):
+        is_admin = r.path.endswith("/admin")
+        if is_admin:
+            r["hass_user"] = SimpleNamespace(is_admin=admin)
+        return await respond(r, service, admin=is_admin)
+
+    test.router.add_post(BASE + "/admin", request)
+    test.router.add_post(BASE + "/session", request)
+    for name in ["admin.js", "guest", "guest.js", "style.css"]:
+        file = ROOT / "www" / ("guest.html" if name == "guest" else name)
+
+        async def asset(r, path=file):
+            return web.FileResponse(path, headers=HEADERS)
+
+        test.router.add_get(BASE + "/" + name, asset)
+    return test

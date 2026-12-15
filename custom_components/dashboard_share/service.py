@@ -1,0 +1,222 @@
+"""Permissions shared by all transports. No Home Assistant token reaches guests."""
+
+import asyncio
+import hashlib
+import json
+import secrets
+
+from . import boards
+from .access import Sessions, check, password_hash, string, validate_rules
+
+
+class Service:
+    def __init__(self, source, store, accounts, now, executor):
+        self.source = source
+        self.store = store
+        self.accounts = accounts
+        self.now = now
+        self.executor = executor
+        self.sessions = Sessions()
+        self.lock = asyncio.Lock()
+        self.hash_lock = asyncio.Lock()
+        self.running = True
+
+    async def hash(self, password, salt=None):
+        async with self.hash_lock:
+            return await self.executor(password_hash, password, salt)
+
+    async def commit(self, user, account, revoke=True):
+        check(self.running, status=503)
+        updated = self.accounts.copy()
+        if account is None:
+            del updated[user]
+        else:
+            updated[user] = account
+        await self.store.async_save(updated)
+        self.accounts = updated
+        if revoke:
+            self.sessions.revoke(user)
+
+    async def admin(self, data):
+        op = data.get("op")
+        async with self.lock:
+            check(self.running, status=503)
+            catalog = self.source.catalog()
+            if op == "list":
+                return {
+                    "boards": catalog,
+                    "zone": str(self.now().tzinfo),
+                    "users": [
+                        {k: v for k, v in a.items() if k != "password"}
+                        for a in self.accounts.values()
+                    ],
+                }
+            if op == "preview":
+                key = string(data.get("board"))
+                check(key in catalog)
+                refs = boards.references(await self.source.load(key))
+                return {
+                    "items": [
+                        {
+                            "entity": eid,
+                            "name": boards.display_name(state, ref),
+                            "view": ref["view"],
+                            "editable": ref["card"] is not None,
+                        }
+                        for eid, ref in refs.items()
+                        if (state := self.source.state(eid)) is not None
+                    ]
+                }
+            user = string(data.get("username"))
+            existing = self.accounts.get(user)
+            if op in ("delete", "disable"):
+                check(
+                    existing and existing["version"] == data.get("version"),
+                    "Eintrag wurde geändert. Bitte neu laden.",
+                    409,
+                )
+                await self.commit(
+                    user,
+                    None
+                    if op == "delete"
+                    else {
+                        **existing,
+                        "active": False,
+                        "version": secrets.token_hex(12),
+                    },
+                )
+                return {}
+            check(op == "save")
+            account = validate_rules(data)
+            user = account["username"]
+            existing = self.accounts.get(user)
+            check(
+                data.get("version") == (existing and existing["version"]),
+                "Benutzer existiert bereits oder wurde geändert. Bitte neu laden.",
+                409,
+            )
+            grants = data.get("grants")
+            check(
+                isinstance(grants, dict) and 1 <= len(grants) <= 30,
+                "Bitte Dashboard auswählen.",
+            )
+            previous = existing["grants"] if existing else {}
+            account["grants"] = {}
+            for key, grant in grants.items():
+                check(key in catalog and isinstance(grant, dict))
+                refs = boards.references(await self.source.load(key))
+                available = {
+                    k: v for k, v in refs.items() if self.source.state(k) is not None
+                }
+                account["grants"][key] = boards.validate_grant(
+                    grant, previous.get(key, {}), available, catalog[key]["storage"]
+                )
+            password = string(data.get("password", ""), 256)
+            if not existing or password:
+                check(
+                    len(password.strip()) >= 12,
+                    "Kennwort mit mindestens 12 Zeichen wählen.",
+                )
+                account["password"] = await self.hash(password)
+            else:
+                account["password"] = existing["password"]
+            account["version"] = secrets.token_hex(12)
+            await self.commit(user, account)
+            return {}
+
+    async def login(self, data, remote):
+        self.sessions.throttle(remote)
+        user = string(data.get("username"), 48).strip().lower()
+        password = string(data.get("password"), 256)
+        account = self.accounts.get(user)
+        saved = account["password"] if account else self.sessions.dummy
+        digest = await self.hash(password, saved["salt"])
+        check(self.running and account is self.accounts.get(user), status=403)
+        return {"token": self.sessions.issue(account, self.now(), digest)}
+
+    def authorized(self, token):
+        check(self.running, status=503)
+        return self.sessions.authorize(token, self.accounts, self.now())
+
+    async def guest(self, data, token, remote):
+        op = data.get("op")
+        if op == "login":
+            return await self.login(data, remote)
+        if op == "logout":
+            self.sessions.tokens.pop(token, None)
+            return {}
+        self.authorized(token)
+        async with self.lock:
+            user = self.authorized(token)
+            grants = user["grants"]
+            catalog = self.source.catalog()
+            available = {k: catalog[k]["title"] for k in grants if k in catalog}
+            if op == "list":
+                return {"boards": available}
+            key = string(data.get("board"))
+            check(key in available, status=403)
+            grant = grants[key]
+            mode = grant["edit"]
+            if op == "detail":
+                check(grant["details"], status=403)
+            elif op == "layout":
+                check(mode == "guest", status=403)
+            elif op == "rename":
+                check(mode == "original" and catalog[key]["storage"], status=403)
+            else:
+                check(op == "read")
+            config = await self.source.load(key)
+            refs = boards.references(config)
+            self.authorized(token)
+            ids = grant["entities"]
+            revision = hashlib.sha256(
+                json.dumps(grant, sort_keys=True).encode()
+            ).hexdigest()
+            if op == "read":
+                items = []
+                for i, eid in enumerate(ids):
+                    if eid not in refs or (state := self.source.state(eid)) is None:
+                        continue
+                    item = boards.tile(
+                        state, refs[eid], i, mode, grant["aliases"].get(eid)
+                    )
+                    if mode == "original" and item["editable"]:
+                        item["label"] = refs[eid]["label"]
+                    items.append(item)
+                return {
+                    "items": items,
+                    "edit": mode,
+                    "details": grant["details"],
+                    "revision": revision,
+                    "complete": len(items) == len(ids),
+                }
+            check(
+                revision == data.get("revision"),
+                "Ansicht wurde geändert. Bitte neu laden.",
+                409,
+            )
+            if op == "layout":
+                updated = boards.edit_guest(grant, data)
+                await self.commit(
+                    user["username"],
+                    {
+                        **user,
+                        "grants": {**grants, key: updated},
+                        "version": secrets.token_hex(12),
+                    },
+                    revoke=False,
+                )
+                return {}
+            i = data.get("index")
+            check(type(i) is int and 0 <= i < len(ids) and ids[i] in refs, status=403)
+            eid = ids[i]
+            state = self.source.state(eid)
+            check(state is not None, "Entität nicht verfügbar.", 404)
+            if op == "detail":
+                return boards.details(state)
+            updated = boards.renamed_config(
+                config, eid, data.get("name"), data.get("label")
+            )
+            self.authorized(token)
+            await self.source.rename(key, config, updated)
+            return {}

@@ -1,0 +1,28 @@
+name: Test
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          python3 -m venv .venv
+          .venv/bin/pip install aiohttp tzdata playwright
+          .venv/bin/python -m unittest discover -s tests -v
+          BROWSER_CHANNEL=chrome .venv/bin/python tests/browser.py
+  home-assistant:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test Home Assistant Core
+        run: |
+          docker run --rm --entrypoint python -v "$PWD:/project:ro" -w /project \
+            ghcr.io/home-assistant/home-assistant:stable tests/core_smoke.py

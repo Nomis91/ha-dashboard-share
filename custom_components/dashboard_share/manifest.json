@@ -1,0 +1,13 @@
+{
+  "domain": "dashboard_share",
+  "name": "Dashboard Share",
+  "codeowners": ["@Nomis91"],
+  "config_flow": true,
+  "dependencies": ["frontend", "http", "lovelace", "panel_custom"],
+  "documentation": "https://github.com/Nomis91/ha-dashboard-share",
+  "integration_type": "service",
+  "iot_class": "local_push",
+  "issue_tracker": "https://github.com/Nomis91/ha-dashboard-share/issues",
+  "single_config_entry": true,
+  "version": "0.1.0"
+}
