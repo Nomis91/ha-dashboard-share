@@ -1,6 +1,7 @@
 """Scoped native Lovelace data and optional single-entity controls."""
 
 import math
+import re
 
 from .access import check
 
@@ -17,14 +18,42 @@ humidity pressure pressure_unit visibility visibility_unit temperature_unit prec
 attribution media_title media_artist media_duration media_position volume_level is_volume_muted
 """.split()
 )
-# Never export HA camera tokens, URLs with embedded credentials or arbitrary attributes.
+# Additional built-in fields require the detail permission.
 EXTRA = set(
     "last_triggered battery_level color_temp remaining duration finishes_at next_dawn next_dusk next_rising next_setting".split()
 )
 
 
-def compressed(state, details):
+PRIVATE = re.compile(
+    r"token|secret|password|credential|api_?key|auth|cookie|entity_picture|url|signature|session|address",
+    re.I,
+)
+
+
+def selectable(state):
+    """Offer extra scalar values. Recheck types and names on every read."""
+    return sorted(
+        k
+        for k, v in state.attributes.items()
+        if k not in DISPLAY
+        and isinstance(k, str)
+        and not PRIVATE.search(k)
+        and (
+            type(v) in (bool, int, float)
+            or (
+                isinstance(v, str)
+                and len(v) <= 1024
+                and "://" not in v
+                and not PRIVATE.search(v)
+            )
+        )
+    )
+
+
+def compressed(state, details, attributes):
     keys = DISPLAY | EXTRA if details else DISPLAY
+    if attributes:
+        keys = keys | set(selectable(state)).intersection(attributes)
     return {
         "s": state.state,
         "a": {k: v for k, v in state.attributes.items() if k in keys},

@@ -174,7 +174,9 @@ class ShareAdmin extends HTMLElement {
         }
         const available = new Set(data.items.map(i=>i.entity));
         const ids = new Set((old?.entities || []).filter(id=>available.has(id)));
-        const grant = {edit:old?.edit==="original"?"original":"none",native:!!old?.native,history:!!old?.history,control:!!old?.control,details:old?.details || false,ids};
+        const attributes=Object.fromEntries(data.items.map(item=>[item.entity,
+          new Set((old?.attributes?.[item.entity]||[]).filter(key=>item.attributes.includes(key)))]));
+        const grant = {attributes,edit:old?.edit==="original"?"original":"none",native:!!old?.native,history:!!old?.history,control:!!old?.control,details:old?.details || false,ids};
         grants.set(key,grant);
         const access = node("label",t("Bearbeitungsrecht","Editing permission"));
         const mode = document.createElement("select");
@@ -205,10 +207,20 @@ class ShareAdmin extends HTMLElement {
         function render() {
           rows.replaceChildren();
           for (const item of data.items) {
+            const extra=document.createElement("details");
+            extra.hidden=!ids.has(item.entity);
+            const selectedAttributes=attributes[item.entity];
+            extra.append(node("summary",t("Zusätzliche Attribute","Additional attributes")));
+            extra.append(node("p",t("Nur benötigte Werte freigeben. Sie sind auch bei ausgeschaltetem Detaildialog einsehbar.","Approve only required fields. Guests can inspect them even when the detail dialog is disabled."),"muted"));
+            for(const key of item.attributes) extra.append(tick(key,selectedAttributes.has(key),checked=>{
+              if(checked) selectedAttributes.add(key); else selectedAttributes.delete(key);
+            }));
             rows.append(tick(item.view+" · "+item.name+" ("+item.entity+")"+(item.editable && board.storage?" ✎":""),ids.has(item.entity),v=>{
               if (v) ids.add(item.entity); else ids.delete(item.entity);
+              extra.hidden=!v;
               update();
             }));
+            if(item.attributes.length) rows.append(extra);
           }
           update();
         }
@@ -233,7 +245,7 @@ class ShareAdmin extends HTMLElement {
       }
       const body = {op:"save",version:user?.version, ...Object.fromEntries(new FormData(form)),
         minutes:Number(fields.minutes.value),active:fields.active.checked,days:[...selected].sort(),
-        grants:Object.fromEntries([...grants].map(([key,g])=>[key,{native:g.native,history:g.history,control:g.control,details:g.details,edit:g.edit,entities:[...g.ids]}]))};
+        grants:Object.fromEntries([...grants].map(([key,g])=>[key,{native:g.native,history:g.history,control:g.control,details:g.details,edit:g.edit,attributes:Object.fromEntries([...g.ids].filter(id=>g.attributes[id].size).map(id=>[id,[...g.attributes[id]]])),entities:[...g.ids]}]))};
       const submit = form.querySelector("[type=submit]");
       submit.disabled = true;
       if (await this.api(body)) await this.list(t("Gespeichert. Bisherige Sitzungen dieses Kontos wurden beendet.","Saved. All previous sessions for this account have ended."));

@@ -134,7 +134,7 @@ async function select(key) {
   const poll=async()=>{
     const result=await request("update");
     if(!result||seq!==serial) return;
-    if(JSON.stringify(result.config)!==JSON.stringify(live.config)) return select(key);
+    if(result.config_id!==live.config_id) return select(key);
     notify?.(result.states);
     timer=setTimeout(poll,4000);
   };

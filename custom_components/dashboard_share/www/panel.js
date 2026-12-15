@@ -28,7 +28,17 @@ const user = {id:"guest",name:locale==="de"?"Gast":"Guest",is_admin:false,is_own
 const auth = {data:{hassUrl:location.origin,access_token:"",expires:Date.now()+86400000},accessToken:"",expired:false};
 const userData = {language:locale,showAdvanced:false,default_panel:path};
 function unsupported(type) {
-  throw Object.assign(new Error("Unsupported guest operation: "+type),{code:"unauthorized"});
+  throw Object.assign(new Error((locale==="de"?"Nicht freigegebene Gastfunktion · ":"Unavailable guest operation · ")+type),{code:"unauthorized"});
+}
+// Substitute only explicit state reads. Never send guest expressions to HA's template engine.
+const templateListeners=new Set();
+function render(text) {
+  const value=text.replace(/\{\{\s*states\(\s*['"]([a-z0-9_]+\.[a-z0-9_]+)['"]\s*\)\s*\}\}/g,
+      (_,id)=>states[id]?.s??"unknown").replace(
+        /\{\{\s*state_attr\(\s*['"]([a-z0-9_]+\.[a-z0-9_]+)['"]\s*,\s*['"]([\w-]+)['"]\s*\)\s*\}\}/g,
+        (_,id,key)=>states[id] && Object.hasOwn(states[id].a,key)?String(states[id].a[key]):"None");
+  if (/\{[{%#]/.test(value)) report("template");
+  return value;
 }
 const historyListeners=new Set();
 async function historyData(msg) {
@@ -82,11 +92,13 @@ const conn = {
         historyListeners.add(update);
         return ()=>historyListeners.delete(update);
       }
-      case "render_template":
-        if (typeof msg.template==="string" && !/\{[{%#]/.test(msg.template)) {
-          callback({result:msg.template,listeners:{all:false,domains:[],entities:[],time:false}});
-        } else report("template");
-        break;
+      case "render_template":{
+        if (typeof msg.template!=="string") return unsupported(msg.type);
+        const update=()=>callback({result:render(msg.template),listeners:{all:false,domains:[],entities:[],time:false}});
+        update();
+        templateListeners.add(update);
+        return ()=>templateListeners.delete(update);
+      }
       default: console.debug("Guest subscription",msg.type);
     }
     return empty;
@@ -139,6 +151,7 @@ subscribe(next=>{
     JSON.stringify(state)!==JSON.stringify(states[id])));
   states=next;
   if (removed.length || Object.keys(added).length) {
+    for(const update of templateListeners) update();
     for(const update of historyListeners) update(added);
     for (const listener of listeners) listener({a:added,r:removed});
   }

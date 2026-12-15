@@ -118,7 +118,11 @@ class Lovelace:
             key: {
                 "title": (board.config or {}).get("title")
                 or board.url_path
-                or "Übersicht",
+                or (
+                    "Übersicht"
+                    if self.hass.config.language.startswith("de")
+                    else "Overview"
+                ),
                 "storage": board.mode == "storage",
             }
             for key, board in self.sources().items()

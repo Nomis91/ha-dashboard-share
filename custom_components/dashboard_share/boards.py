@@ -25,19 +25,16 @@ DETAILS = (
 
 
 def references(config):
-    """Walk presentation fields only. Skip conditional/hidden content and actions."""
+    """Index configured entities independently of Lovelace rendering."""
     result = {}
     counts = Counter()
 
     def visit(node, view, siblings=None, position=None):
         if isinstance(node, str):
             node = {"entity": node}
-        if (
-            not isinstance(node, dict)
-            or node.get("visibility")
-            or node.get("conditions")
-            or node.get("type") == "conditional"
-            or node.get("entity_id")
+        if not isinstance(node, dict) or any(
+            isinstance(c, dict) and c.get("condition") == "user"
+            for c in node.get("visibility") or []
         ):
             return
         eid = node.get("entity")
@@ -60,23 +57,45 @@ def references(config):
                     else None,
                 },
             )
-        for key in ("sections", "cards", "entities", "badges"):
+        # State dependencies of conditions, custom cards, subviews, graphs and badges.
+        # Only direct entries in a cards array qualify for original edits.
+        for key in (
+            "card",
+            "header",
+            "footer",
+            "entity_id",
+            "camera_image",
+            "weather_entity",
+            "sensor",
+            "media_player",
+        ):
+            child = node.get(key)
+            if isinstance(child, (str, dict)):
+                visit(child, view)
+        for key in (
+            "sections",
+            "cards",
+            "entities",
+            "badges",
+            "conditions",
+            "visibility",
+            "elements",
+            "chips",
+            "series",
+            "entity_id",
+            "triggers_update",
+            "children",
+        ):
             children = node.get(key)
             if isinstance(children, list):
                 for position, child in enumerate(children):
                     visit(child, view, children if key == "cards" else None, position)
 
     for index, view in enumerate(config.get("views", [])):
-        if (
-            not isinstance(view, dict)
-            or view.get("subview")
-            or view.get("visible", True) is not True
-        ):
+        if not isinstance(view, dict) or view.get("visible", True) is not True:
             continue
         title = view.get("title")
-        visit(
-            view, title if isinstance(title, str) and title else f"Ansicht {index + 1}"
-        )
+        visit(view, title if isinstance(title, str) and title else f"#{index + 1}")
     for eid, count in counts.items():
         if count > 1:
             result[eid]["card"] = None

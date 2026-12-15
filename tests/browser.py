@@ -41,7 +41,12 @@ async def main():
     section["cards"][-1] = {"type": "custom:demo-test", "title": "Custom works"}
     service.source.config["views"][1] = {
         "title": "Second",
-        "cards": [{"type": "markdown", "content": "Hello Lovelace"}],
+        "cards": [
+            {
+                "type": "markdown",
+                "content": "Hello Lovelace {{ states('sensor.room') }}",
+            }
+        ],
     }
     test = app(service, admin=True)
     test.router.add_get("/", admin_page)
@@ -84,6 +89,10 @@ async def main():
             return frame
 
         frame = await sign_in("de")
+        service.source.states["sensor.room"].state = "23.5"
+        await expect(frame.get_by_text("23,5", exact=False).first).to_be_visible(
+            timeout=9000
+        )
         await frame.get_by_role("switch").first.press("Space")
         await guest.wait_for_timeout(500)
         assert service.source.called[0] == "light", service.source.called
@@ -91,7 +100,7 @@ async def main():
         await expect(frame.get_by_role("dialog")).to_be_visible()
         await frame.get_by_role("button", name="Schließen").first.click()
         await frame.get_by_role("tab", name="Second").click()
-        await expect(frame.get_by_text("Hello Lovelace")).to_be_visible()
+        await expect(frame.get_by_text("Hello Lovelace 23.5")).to_be_visible()
         assert BASE + "/guest" in guest.url
         await guest.locator("#options").click()
         await expect(guest.get_by_text("Umbenennen")).to_be_visible()

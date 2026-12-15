@@ -110,6 +110,38 @@ class AccessTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(Denied):
             await self.call("open")
 
+    async def test_update_tracks_configuration_and_states(self):
+        await self.setup_guest()
+        original = await self.call("open")
+        self.s.source.states[TEMP].state = "25.1"
+        poll = await self.call("update")
+        self.assertNotIn("config", poll)
+        self.assertEqual(poll["config_id"], original["config_id"])
+        self.assertEqual(poll["states"][TEMP]["s"], "25.1")
+        self.s.source.config["views"][0]["title"] = "Changed"
+        self.assertNotEqual(
+            (await self.call("update"))["config_id"], original["config_id"]
+        )
+
+    async def test_approved_attributes(self):
+        state = self.s.source.states[TEMP]
+        state.attributes.update(heat_index=21, access_token="hidden")
+        data = account()
+        grant = data["grants"]["house"]
+        grant["attributes"] = {TEMP: ["access_token"]}
+        with self.assertRaises(Denied):
+            await self.s.admin(data)
+        grant["attributes"] = {TEMP: ["heat_index"]}
+        await self.s.admin(data)
+        self.token = (await self.call("login", username="gast", password=PASSWORD))[
+            "token"
+        ]
+        fields = (await self.call("open"))["states"][TEMP]["a"]
+        self.assertEqual(fields["heat_index"], 21)
+        self.assertNotIn("access_token", fields)
+        state.attributes["heat_index"] = {"private": "new shape"}
+        self.assertNotIn("heat_index", (await self.call("update"))["states"][TEMP]["a"])
+
     async def test_history_is_optional_and_scoped(self):
         await self.setup_guest()
         with self.assertRaises(Denied):

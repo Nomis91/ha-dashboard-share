@@ -17,7 +17,7 @@ h1,h2,h3,p {margin:0 0 12px}
 h1 {font-size:clamp(25px,4vw,34px);letter-spacing:-.03em}
 h2 {font-size:20px;margin-top:24px}
 .card>h2:first-child,.bar h1,.bar h3 {margin:0}
-a,svg,.detail {color:var(--accent)}
+a {color:var(--accent)}
 .muted {color:var(--muted)}
 .card,dialog {border:1px solid var(--stroke);background:var(--paper);border-radius:18px;padding:22px;margin-bottom:16px;color:inherit}
 dialog {width:min(440px,92vw); margin:auto}
@@ -39,19 +39,10 @@ input[type=checkbox] {width:19px;height:19px;accent-color:var(--accent);margin:0
 .days .tick {margin:0;gap:6px}
 .rows {max-height:300px;overflow:auto;border-top:1px solid var(--stroke)}
 .rows label {font-weight:400}
-.fields,.grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr));gap:0 16px}
+.fields {display:grid;gap:0 16px}
 .fields {grid-template-columns:repeat(2,minmax(0,1fr))}
-.tile {padding:0;overflow:hidden}
-.tile>.secondary {margin:0 20px 16px}
-.contents {display:flex;flex-direction:column;align-items:flex-start;gap:10px;width:100%;padding:20px;text-align:left;border:0;border-radius:0;font-weight:500;overflow-wrap:anywhere}
-.contents>* {max-width:100%}
-button.contents:hover {background:var(--light)}
-.contents strong {font-size:28px;line-height:1.2}
-.contents small,.detail {font-size:15px}
 #notice:not(:empty) {padding:14px 18px;background:var(--light);border-left:4px solid var(--accent);margin-bottom:20px}
-#tools {display:flex;gap:8px;flex-wrap:wrap}
-#tiles label {flex:1}
-@media(max-width:540px){.fields{grid-template-columns:1fr}.card:not(.tile){padding:16px}.actions{gap:8px}header{padding:10px 16px}}
+@media(max-width:540px){.fields{grid-template-columns:1fr}.card{padding:16px}.actions{gap:8px}header{padding:10px 16px}}
 @media(prefers-color-scheme:dark){
   :host,body{--paper:#172631;--bg:#0e1a21;--ink:#eef7ff;--muted:#afc5d0;--stroke:#32444e;--accent:#78e1c8;--light:#203f40;color-scheme:dark}
   .danger{color:#ff95a8}
@@ -61,5 +52,7 @@ button.contents:hover {background:var(--light)}
 #dashboard,#mount,#mount iframe{position:fixed;inset:0;width:100%;height:100%;border:0;background:var(--bg)}
 #options{position:fixed;bottom:env(safe-area-inset-bottom,0);right:0;margin:12px;border-radius:50%;box-shadow:0 2px 6px #0003}
 #options:not(:focus):not(:hover){opacity:.7}
-dialog #tools{display:block}
+
 dialog{max-height:85dvh;overflow:auto}
+
+.rows details{margin:0 0 14px 32px;font-size:14px}.rows summary{cursor:pointer;color:var(--accent)}

@@ -63,6 +63,7 @@ class Service:
                             "name": boards.display_name(state, ref),
                             "view": ref["view"],
                             "editable": ref["card"] is not None,
+                            "attributes": native.selectable(state),
                         }
                         for eid, ref in refs.items()
                         if (state := self.source.state(eid)) is not None
@@ -111,6 +112,13 @@ class Service:
                 account["grants"][key] = boards.validate_grant(
                     grant, available, catalog[key]["storage"]
                 )
+                attrs = grant.get("attributes", {})
+                check(isinstance(attrs, dict))
+                for eid, keys in attrs.items():
+                    check(eid in grant["entities"] and isinstance(keys, list))
+                    allowed = native.selectable(self.source.state(eid))
+                    check(all(isinstance(k, str) and k in allowed for k in keys))
+                account["grants"][key]["attributes"] = attrs
             password = string(data.get("password", ""), 256)
             if not existing or password:
                 check(
@@ -180,13 +188,22 @@ class Service:
                 metadata = await self.source.native(key) if op == "open" else {}
                 self.authorized(token)
                 states = {
-                    eid: native.compressed(state, grant["details"])
+                    eid: native.compressed(
+                        state, grant["details"], grant.get("attributes", {}).get(eid)
+                    )
                     for eid in ids
                     if eid in refs and (state := self.source.state(eid)) is not None
                 }
+                config_id = hmac.digest(
+                    self.revision_key,
+                    json.dumps(config, default=str).encode(),
+                    "sha256",
+                ).hex()
+                if op == "open":
+                    metadata["config"] = config
                 return {
                     **metadata,
-                    "config": config,
+                    "config_id": config_id,
                     "title": available[key],
                     "states": states,
                     "details": grant["details"],
