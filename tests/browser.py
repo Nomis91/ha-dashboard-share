@@ -32,6 +32,24 @@ async def admin_page(request):
     )
 
 
+async def check_save_position(page):
+    save = page.locator("form [type=submit]")
+    await expect(save).to_have_count(1)
+    for width, height in ((375, 810), (1070, 920)):
+        await page.set_viewport_size({"width": width, "height": height})
+        for fraction in (0, 0.5, 1):
+            await page.locator(".page").evaluate(
+                "(el, fraction) => el.scrollTop = fraction * (el.scrollHeight - el.clientHeight)",
+                fraction,
+            )
+            box = await save.bounding_box()
+            assert box and 0 <= width - box["x"] - box["width"] <= 32, box
+            assert 0 <= height - box["y"] - box["height"] <= 32, box
+        last = await page.locator(".boards article").last.bounding_box()
+        assert last and last["y"] + last["height"] <= box["y"], last
+    await page.locator(".page").evaluate("el => el.scrollTop = 0")
+
+
 async def main():
     service = fixture()
     view = service.source.config["views"][0]
@@ -117,7 +135,9 @@ async def main():
         await page.get_by_text("Schalten und Lichtsteuerung", exact=False).click()
         await page.locator("select").select_option("original")
         await page.get_by_text("Entitäten anklickbar", exact=False).click()
+        await check_save_position(page)
         await page.locator("[type=submit]").click()
+        await expect(page.locator(".save-action")).to_have_count(0)
         await expect(page.get_by_text("Sperren")).to_be_visible()
         await expect(page.get_by_text("Link kopieren")).to_be_visible()
         await expect(
@@ -189,7 +209,9 @@ async def main():
         await page.get_by_text("Share selected tab configurations", exact=False).click()
         await page.locator("select").select_option("none")
         await page.get_by_text("Clickable entities", exact=False).click()
+        await check_save_position(page)
         await page.locator("[type=submit]").click()
+        await expect(page.locator(".save-action")).to_have_count(0)
         await expect(page.get_by_text("Disable", exact=True)).to_be_visible()
         frame = await sign_in("zz")
         assert (

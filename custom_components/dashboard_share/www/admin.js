@@ -180,7 +180,7 @@ class ShareAdmin extends HTMLElement {
         <h2>${t("permissions")}</h2>
         <p>${t("choose")}</p><p class="disclosure">${t("disclosure")}</p>
         <div class="boards"></div>
-        <div class="actions"><button type="submit" class="primary">${t("save")}</button></div>
+        <button type="submit" class="primary save-action">${t("save")}</button>
       </form>`;
     const form = this.content.querySelector("form");
     const fields = form.elements;
