@@ -213,6 +213,19 @@ async def main():
                 ).to_be_visible()
             else:
                 await expect(frame.get_by_role("tab", name="Second")).to_have_count(0)
+            await expect(
+                frame.locator('demo-test[data-checked="true"]')
+            ).to_be_visible()
+            await expect(guest.locator("dialog")).to_be_hidden()
+            await expect(guest.locator("#status")).to_be_empty()
+            await frame.get_by_text("Custom works").click()
+            await expect(guest.locator("dialog")).to_be_visible()
+            await expect(guest.locator("#status")).to_have_text(
+                "Diese Aktion ist nicht freigegeben."
+                if locale == "de"
+                else "This action is not permitted."
+            )
+            await guest.locator("#close").click()
             return frame
 
         frame = await sign_in("de")

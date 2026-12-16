@@ -13,6 +13,14 @@ window.frontendVersion = initial.version;
 let states = initial.states;
 const listeners = new Set();
 const empty = () => {};
+// Cards can call services during setup. Only display denials following input
+// inside this dashboard. This timestamp never grants service permissions.
+let lastGuestInput = -Infinity;
+for (const type of ["click","keydown","pointerup","change"]) {
+  window.addEventListener(type, ev=>{
+    if (ev.isTrusted) lastGuestInput=performance.now();
+  },true);
+}
 const panel = {
   component_name:"lovelace", url_path:path, title:initial.title, icon:"mdi:view-dashboard",
   config:{mode:initial.mode || "storage"}, require_admin:false
@@ -135,8 +143,10 @@ const conn = {
         const target = msg.target || {};
         let id = target.entity_id ?? args.entity_id;
         if (Array.isArray(id) && id.length===1) id = id[0];
-        if (Object.keys(target).some(k=>k!=="entity_id") || !Object.hasOwn(states,id) || !initial.control)
-          return report("control");
+        if (Object.keys(target).some(k=>k!=="entity_id") || !Object.hasOwn(states,id) || !initial.control) {
+          if (performance.now()-lastGuestInput < 1000) report("control");
+          return;
+        }
         delete args.entity_id;
         await service({domain:msg.domain,service:msg.service,entity:id,data:args});
         return {context:{id:"guest"},response:null};

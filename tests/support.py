@@ -211,6 +211,14 @@ def app(service, admin=False):
             content_type="text/javascript",
             text="""customElements.define("demo-test",class extends HTMLElement {
             setConfig(cfg){this.textContent=cfg.title}
+            async connectedCallback(){
+              const {conn}=await window.hassConnection;
+              const attempt=()=>conn.sendMessagePromise({type:"call_service",
+                domain:"light",service:"turn_on",target:{entity_id:"light.unshared"}});
+              this.onclick=attempt;
+              await attempt();
+              this.dataset.checked="true";
+            }
         })""",
         )
 
