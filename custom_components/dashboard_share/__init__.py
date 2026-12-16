@@ -1,11 +1,12 @@
 """Home Assistant adapter for Dashboard Share."""
 
+import asyncio
 from datetime import timedelta
 from functools import partial
 from pathlib import Path
 
 import hass_frontend
-from aiohttp import web
+from aiohttp import ClientError, web
 from homeassistant.components import frontend, panel_custom
 from homeassistant.components.http import HomeAssistantView
 from homeassistant.components.lovelace.const import LOVELACE_DATA
@@ -18,6 +19,7 @@ from homeassistant.helpers.network import NoURLAvailableError, get_url
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
+from . import links
 from .access import Denied, check
 from .http_api import BASE, HEADERS, PANEL_CSP, ShareEncoder, encode_response, respond
 from .i18n import load_catalogs, public_catalogs, translate
@@ -50,7 +52,40 @@ class Lovelace:
         self.catalogs = catalogs
         self.state = hass.states.get
 
+    async def app_origins(self):
+        config = self.hass.config
+        if "hassio" not in config.components:
+            return []
+        from aiohasupervisor import SupervisorError
+        from homeassistant.components.hassio import get_supervisor_client
+
+        result = []
+        errors = (SupervisorError, HomeAssistantError, ClientError, OSError, KeyError)
+        try:
+            async with asyncio.timeout(4):
+                addons = get_supervisor_client(self.hass).addons
+                for app in await addons.list():
+                    if (
+                        app.slug not in (links.CLOUDFLARED, links.NGINX)
+                        or app.state != "started"
+                    ):
+                        continue
+                    try:
+                        info = await addons.addon_info(app.slug)
+                        result.extend(
+                            links.app_addresses(
+                                app.slug, info, config.api, config.internal_url
+                            )
+                        )
+                    except errors:
+                        continue
+        except errors:
+            pass
+        return result
+
     def automatic_origins(self):
+        yield "local", self.hass.config.internal_url
+        yield "local", links.local_address(self.hass.config.api)
         try:
             yield "local", get_url(self.hass, allow_external=False, allow_cloud=False)
         except NoURLAvailableError:
@@ -292,7 +327,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ShareEntry) -> bool:
         webcomponent_name="dashboard-share-admin",
         sidebar_title="Dashboard Share",
         sidebar_icon="mdi:account-key-outline",
-        module_url=f"{BASE}/admin.js?v=9",
+        module_url=f"{BASE}/admin.js?v=10",
         require_admin=True,
     )
     entry.runtime_data = Service(

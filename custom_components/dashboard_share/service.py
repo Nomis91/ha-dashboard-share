@@ -40,15 +40,23 @@ class Service:
 
     async def admin(self, data):
         op = data.get("op")
+        # Supervisor I/O must never hold the lock shared with guest requests.
+        extra = (
+            await self.source.app_origins()
+            if op in ("list", "origins", "add_origin")
+            else ()
+        )
         async with self.lock:
             check(self.running, status=503)
             if op in ("add_origin", "remove_origin"):
-                return links.change_origin(self.source, data)
+                return links.change_origin(self.source, data, extra)
+            if op == "origins":
+                return {"origins": links.list_origins(self.source, extra)}
             catalog = self.source.catalog()
             if op == "list":
                 return {
                     "boards": catalog,
-                    "origins": links.list_origins(self.source),
+                    "origins": links.list_origins(self.source, extra),
                     "zone": str(self.now().tzinfo),
                     "users": [
                         {k: v for k, v in a.items() if k != "password"}

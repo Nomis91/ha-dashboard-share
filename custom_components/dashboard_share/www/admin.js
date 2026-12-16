@@ -48,11 +48,32 @@ class ShareAdmin extends HTMLElement {
     this.notice = this.root.querySelector("#notice");
   }
   connectedCallback() {
+    this.updateLinks=()=>this.refreshLinks();
+    document.addEventListener("visibilitychange",this.updateLinks);
+    this.linkTimer=setInterval(this.updateLinks,60000);
+    this.updateLinks();
     // Home Assistant may assign hass before this module finishes loading.
     if (Object.hasOwn(this, "hass")) {
       const value = this.hass;
       delete this.hass;
       this.hass = value;
+    }
+  }
+  disconnectedCallback() {
+    clearInterval(this.linkTimer);
+    document.removeEventListener("visibilitychange",this.updateLinks);
+  }
+  async refreshLinks() {
+    const rows=this.content.querySelector(".guest-rows");
+    if (!rows || document.hidden || this.loadingLinks) return;
+    this.loadingLinks=true;
+    try {
+      const result=await this._hass.callApi("POST","dashboard_share/admin",{op:"origins",lang:this.locale});
+      if (rows.isConnected) this.renderLinks(rows,result.origins);
+    } catch {
+      // Keep the last list during a reconnect. Retry on the next refresh.
+    } finally {
+      this.loadingLinks=false;
     }
   }
   set hass(value) {
@@ -95,19 +116,22 @@ class ShareAdmin extends HTMLElement {
     this.catalog = result.boards;
     this.zone = result.zone;
     const add = btn(t("add_account"), () => this.form(), "primary", "plus");
+    const links=node("section","","card guest-links");
+    links.append(node("h2",t("guest_link")),node("p",t("link_help"),"muted"));
+    this.guestLinks(links,result.origins || []);
     if (!result.users.length) {
       this.content.innerHTML = `
         <h1>${t("shares")}</h1>
         <section class="card"><h2>${t("empty")}</h2><p>${t("intro")}</p></section>`;
       this.content.querySelector("h2").prepend(icon("account-key-outline"));
       this.content.querySelector("section").append(add);
+      this.content.append(links);
       return;
     }
     this.content.innerHTML = `
       <div class="bar"><h1>${t("shares")}</h1></div>
-      <section class="card guest-links"><h2>${t("guest_link")}</h2><p class="muted">${t("link_help")}</p></section>
       <h2>${t("accounts")}</h2>`;
-    this.guestLinks(this.content.querySelector(".guest-links"),result.origins || []);
+    this.content.querySelector(".bar").after(links);
     this.content.querySelector(".bar").append(add);
     for (const user of result.users) {
       const row = node("article","","card");
@@ -139,12 +163,15 @@ class ShareAdmin extends HTMLElement {
       this.content.append(row);
     }
   }
-  guestLinks(section, origins) {
+  renderLinks(section, origins) {
+    const key=JSON.stringify(origins);
+    if (section.linkKey===key) return;
+    section.linkKey=key;
+    section.replaceChildren();
     const {t}=this.labels;
     const names={local:t("local_link"),external:t("external_link"),cloud:"Home Assistant Cloud",
-      custom:t("custom_link"),current:t("current_link")};
-    const icons={local:"home-outline",cloud:"cloud-outline",external:"web",custom:"link-variant",current:"web"};
-    section.querySelector("h2").prepend(icon("link-variant"));
+      cloudflare:"Cloudflare Tunnel",nginx:"NGINX",custom:t("custom_link"),current:t("current_link")};
+    const icons={cloudflare:"cloud-outline",nginx:"web",local:"home-outline",cloud:"cloud-outline",external:"web",custom:"link-variant",current:"web"};
     const seen=new Set();
     for (const {kind,origin,custom} of [...origins,{kind:"current",origin:location.origin}]) {
       let url;
@@ -187,6 +214,13 @@ class ShareAdmin extends HTMLElement {
       row.append(info,actions);
       section.append(row);
     }
+  }
+  guestLinks(section, origins) {
+    const {t}=this.labels;
+    section.querySelector("h2").prepend(icon("link-variant"));
+    const rows=node("div","","guest-rows");
+    this.renderLinks(rows,origins);
+    section.append(rows);
     const details=node("details","");
     const form=node("form","","link-editor");
     const label=node("label",t("external_address"));

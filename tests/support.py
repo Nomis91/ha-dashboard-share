@@ -75,6 +75,9 @@ class Source:
             ]
         }
 
+    async def app_origins(self):
+        return getattr(self, "apps", [])
+
     def automatic_origins(self):
         return [
             ("local", "http://192.168.1.2:8123"),

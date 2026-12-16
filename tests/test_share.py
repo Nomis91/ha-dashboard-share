@@ -1,10 +1,12 @@
 import unittest
 from datetime import timedelta
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from aiohttp.test_utils import TestClient, TestServer
 from support import BASE, HIDDEN, LAMP, NOW, PASSWORD, TEMP, account, app, fixture
 
+from share import links
 from share.access import Denied, validate_rules, window
 
 
@@ -124,6 +126,63 @@ class AccessTests(unittest.IsolatedAsyncioTestCase):
         grant["whole"] = True
         await self.s.admin(data)
         self.assertNotIn("tabs", self.s.accounts["gast"]["grants"]["house"])
+
+    async def test_dynamic_routes_only_for_ha(self):
+        api = SimpleNamespace(local_ip="2001:db8::5", port=8123, use_ssl=False)
+        self.assertEqual(links.local_address(api), "http://[2001:db8::5]:8123")
+        info = SimpleNamespace(
+            state="started",
+            options={
+                "external_hostname": "ha.example.org",
+                "additional_hosts": [
+                    {"hostname": "other.example.org", "service": "http://other:8123"},
+                    {
+                        "hostname": "second.example.org",
+                        "service": "http://homeassistant:8123/",
+                    },
+                    {
+                        "hostname": "home.example.org",
+                        "service": "http://[2001:db8::5]:8123",
+                    },
+                    {
+                        "hostname": "*.example.org",
+                        "service": "http://homeassistant:8123",
+                    },
+                    None,
+                ],
+            },
+        )
+
+        def routes():
+            return list(links.app_addresses(links.CLOUDFLARED, info, api, None))
+
+        self.s.source.apps = routes()
+
+        async def current():
+            return [
+                r["origin"]
+                for r in (await self.s.admin({"op": "origins"}))["origins"]
+                if r["kind"] == "cloudflare"
+            ]
+
+        self.assertEqual(
+            await current(), ["https://ha.example.org", "https://second.example.org"]
+        )
+        with self.assertRaises(Denied):
+            await self.s.admin({"op": "add_origin", "origin": "https://ha.example.org"})
+        info.options["tunnel_token"] = "secret"
+        self.s.source.apps = routes()
+        self.assertEqual(await current(), [])
+        info.options = {"domain": "proxy.example.org"}
+        info.network = {"443/tcp": 8443}
+        self.assertEqual(
+            list(links.app_addresses(links.NGINX, info, api, None)),
+            [("nginx", "https://proxy.example.org:8443")],
+        )
+        info.state = "stopped"
+        self.assertEqual(routes(), [])
+        api.use_ssl = True
+        self.assertIsNone(links.local_address(api))
 
     async def test_guest_origins_are_admin_only(self):
         await self.setup_guest()

@@ -92,7 +92,7 @@ async def main():
         page.on("pageerror", lambda e: errors.append(str(e)))
         await page.goto(str(server.make_url("/")))
         await expect(page.get_by_text("Deine erste Freigabe")).to_be_visible()
-        await expect(page.locator("a")).to_have_count(0)
+        await expect(page.locator(".guest-url a")).to_have_count(4)
         await expect(page.locator("header img")).to_have_js_property(
             "naturalWidth", 256
         )
@@ -144,8 +144,15 @@ async def main():
             page.get_by_text("Freigabe gespeichert.", exact=False)
         ).to_be_visible()
         await page.set_viewport_size({"width": 375, "height": 810})
-        await page.get_by_text("Cloudflare oder weitere Adresse hinzufügen").click()
+        await page.get_by_text("Eigene Remote-URL hinzufügen").click()
         await page.locator(".link-editor input").fill("https://tunnel.example.org/")
+        service.source.apps = [("cloudflare", "https://auto.example.org")]
+        await page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+        await expect(page.get_by_text("Cloudflare Tunnel", exact=True)).to_be_visible()
+        await expect(page.locator(".link-editor input")).to_have_value(
+            "https://tunnel.example.org/"
+        )
+        service.source.apps = []
         await page.get_by_text("Adresse hinzufügen", exact=True).click()
         link = page.get_by_role(
             "link", name="https://tunnel.example.org/api/dashboard_share/guest"
