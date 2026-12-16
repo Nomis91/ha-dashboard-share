@@ -136,6 +136,7 @@ def account(**overrides):
         "grants": {
             "house": {
                 "native": True,
+                "whole": True,
                 "edit": "none",
                 "details": False,
                 "entities": [TEMP, LAMP],

@@ -16,7 +16,7 @@ async def admin_page(request):
       <meta name="viewport" content="width=device-width, initial-scale=1">
       <dashboard-share-admin></dashboard-share-admin>
       <script type="module">
-        import "/api/dashboard_share/admin.js";
+        if (location.search) await import("/api/dashboard_share/admin.js");
         document.querySelector("dashboard-share-admin").hass = {
           language: location.search.slice(1) || "de-DE",
           async callApi(method,path,body) {
@@ -26,6 +26,7 @@ async def admin_page(request):
             return data;
           }
         };
+        if (!location.search) await import("/api/dashboard_share/admin.js");
       </script>
     """,
     )
@@ -48,6 +49,19 @@ async def main():
             }
         ],
     }
+    service.source.config["views"].append(
+        {
+            "title": "Floor",
+            "cards": [
+                {
+                    "type": "custom:fp2-floorplan-card-v2",
+                    "floorplan": {
+                        "elements": [{"type": "state-label", "entity": "sensor.room"}]
+                    },
+                }
+            ],
+        }
+    )
     test = app(service, admin=True)
     test.router.add_get("/", admin_page)
     async with TestServer(test, host="127.0.0.1") as server, async_playwright() as pw:
@@ -75,7 +89,27 @@ async def main():
         await page.locator("[name=username]").fill("gast")
         await page.locator("[name=password]").fill(PASSWORD)
         await page.get_by_text("Wohnung", exact=True).click()
+        whole = page.get_by_role("checkbox", name="Gesamtes Dashboard", exact=False)
+        await expect(whole).not_to_be_checked()
+        await expect(
+            page.get_by_text("Wähle mindestens einen Tab aus.")
+        ).to_be_visible()
+        await page.get_by_text("Wohnbereich", exact=True).click()
+        await expect(
+            page.get_by_text("Nur diese Tabs werden freigegeben: Wohnbereich")
+        ).to_be_visible()
+        await whole.check()
         await expect(page.get_by_text("Ohne Auswahl", exact=False)).to_be_visible()
+        fp2 = page.get_by_role("checkbox", name="FP2-Karten", exact=False)
+        await expect(fp2).not_to_be_checked()
+        await fp2.check()
+        await expect(
+            page.get_by_text("Wohnbereich / Floor", exact=False)
+        ).to_be_visible()
+        await fp2.uncheck()
+        await expect(
+            page.get_by_text("Wohnbereich / Floor", exact=False)
+        ).to_have_count(0)
         await page.get_by_text("Alle auswählen").click()
         await expect(page.get_by_text("Ohne Auswahl", exact=False)).to_be_hidden()
         await expect(page.get_by_text("Auswahl aufheben")).to_be_visible()
@@ -148,7 +182,9 @@ async def main():
         await guest.get_by_text("Abmelden").click()
         await page.goto(str(server.make_url("/?zz")))
         await page.get_by_role("button", name="Edit", exact=True).click()
-        await page.get_by_text("Share selected tabs only").click()
+        await page.get_by_role(
+            "checkbox", name="Share entire dashboard", exact=False
+        ).uncheck()
         await page.get_by_text("Wohnbereich", exact=True).click()
         await page.get_by_text("Share selected tab configurations", exact=False).click()
         await page.locator("select").select_option("none")

@@ -47,7 +47,16 @@ class ShareAdmin extends HTMLElement {
     this.content = this.root.querySelector("#content");
     this.notice = this.root.querySelector("#notice");
   }
+  connectedCallback() {
+    // Home Assistant may assign hass before this module finishes loading.
+    if (Object.hasOwn(this, "hass")) {
+      const value = this.hass;
+      delete this.hass;
+      this.hass = value;
+    }
+  }
   set hass(value) {
+    if (!value) return;
     this._hass = value;
     this.toggleAttribute("dark",!!value.themes?.darkMode);
     this.root.querySelector("ha-menu-button").hass = value;
@@ -55,8 +64,14 @@ class ShareAdmin extends HTMLElement {
     if (this.locale!==locale) {
       this.locale=locale;
       this.labels=labels(this.locale);
-      this.list();
+      this.refresh();
     }
+  }
+  refresh() {
+    this.list().catch(()=>{
+      this.notice.textContent = this.labels.t("failed");
+      this.content.replaceChildren(btn(this.labels.t("retry"),()=>this.refresh()));
+    });
   }
   async api(body) {
     try {
@@ -69,13 +84,14 @@ class ShareAdmin extends HTMLElement {
   }
   async list(message = "") {
     const {t,days,modes}=this.labels;
-    this.notice.textContent = message;
+    this.notice.textContent = message || t("loading");
     const result = await this.api({op:"list"});
     if (!result) {
       this.content.replaceChildren(btn(t("retry"), () => this.list()));
       return;
     }
     this.root.querySelector(".page").scrollTop = 0;
+    this.notice.textContent = message;
     this.catalog = result.boards;
     this.zone = result.zone;
     const add = btn(t("add_account"), () => this.form(), "primary", "plus");
@@ -117,8 +133,8 @@ class ShareAdmin extends HTMLElement {
       schedule.prepend(icon("calendar-clock"));
       row.append(head,schedule);
       for (const [key,g] of Object.entries(user.grants)) {
-        const summary = node("p", [this.catalog[key]?.title || t("removed"),g.tabs?t("tab_count",{count:g.tabs.length}):t("whole"),t("entities",{count:g.entities.length}),
-          g.native?modes[g.edit]:t("approval"),g.details?t("details"):t("no_details"),g.control?t("controls"):"",g.history?t("history"):""].filter(Boolean).join(" · "));
+        const summary = node("p", [this.catalog[key]?.title || t("removed"),g.tabs?g.tabs.map(id=>id.slice(id.indexOf(":")+1)).join(", "):t("whole"),t("entities",{count:g.entities.length}),
+          g.fp2?t("fp2_enabled"):"",g.native?modes[g.edit]:t("approval"),g.details?t("details"):t("no_details"),g.control?t("controls"):"",g.history?t("history"):""].filter(Boolean).join(" · "));
         summary.prepend(icon("view-dashboard-outline"));
         row.append(summary);
       }
@@ -209,7 +225,7 @@ class ShareAdmin extends HTMLElement {
         const ids = new Set((old?.entities || []).filter(id=>available.has(id)));
         const attributes=Object.fromEntries(data.items.map(item=>[item.entity,
           new Set((old?.attributes?.[item.entity]||[]).filter(key=>item.attributes.includes(key)))]));
-        const grant = {tabs:old?.tabs ? tabs : null,attributes,edit:old?.edit==="original"?"original":"none",native:!!old?.native,history:!!old?.history,control:!!old?.control,details:old?.details || false,ids};
+        const grant = {fp2:!!old?.fp2 && data.fp2,tabs:old && !old.tabs ? null : tabs,attributes,edit:old?.edit==="original"?"original":"none",native:!!old?.native,history:!!old?.history,control:!!old?.control,details:old?.details || false,ids};
         grants.set(key,grant);
         const access = node("label",t("edit_right"));
         const mode = document.createElement("select");
@@ -230,11 +246,11 @@ class ShareAdmin extends HTMLElement {
         access.append(mode);
         const approval = tick(t("approve"),grant.native,v=>grant.native=v);
         const tabList = node("div","","tab-list");
-        const limit = tick(t("limit_tabs"),!!grant.tabs,on=>{
-          grant.tabs = on ? tabs : null;
+        const whole = tick(t("all_tabs"),!grant.tabs,on=>{
+          grant.tabs = on ? null : tabs;
           scopeChanged();
         });
-        limit.querySelector("input").disabled = !data.tabs.length && !grant.tabs;
+        const scope = node("p","","disclosure");
         tabList.append(node("p",t("tabs_help"),"muted"));
         for (const tab of data.tabs) {
           const label = tick(tab.title+(tab.key?.startsWith("path:")?" · /"+tab.key.slice(5):""),tabs.has(tab.key),on=>{
@@ -251,7 +267,12 @@ class ShareAdmin extends HTMLElement {
           grant.native = false;
           approval.querySelector("input").checked = false;
         }
-        choices.replaceChildren(limit,tabList,approval);
+        const fp2 = tick(t("allow_fp2"),grant.fp2,on=>{
+          grant.fp2 = on;
+          scopeChanged();
+        });
+        const fp2Help = node("p",t("fp2_help"),"muted");
+        choices.replaceChildren(whole,tabList,scope,fp2,fp2Help,approval);
         function scopeChanged() {
           grant.native = false;
           approval.querySelector("input").checked = false;
@@ -280,8 +301,18 @@ class ShareAdmin extends HTMLElement {
         const rows = node("div","","rows");
         function render() {
           tabList.hidden = !grant.tabs;
+          const names = data.tabs.filter(tab=>tabs.has(tab.key)).map(tab=>tab.title);
+          scope.textContent = !grant.tabs ? t("all_tabs") : names.length
+            ? t("shared_tabs",{names:names.join(", ")}) : t("missing_tabs");
+          approval.querySelector("input").disabled = grant.tabs?.size===0;
           approval.querySelector("span").textContent = grant.tabs ? t("approve_tabs") : t("approve");
-          const items = data.items.filter(item=>!grant.tabs || item.tabs.some(key=>tabs.has(key)));
+          fp2.hidden = fp2Help.hidden = !data.fp2 || (!!grant.tabs &&
+            !data.tabs.some(tab=>tab.fp2 && tabs.has(tab.key)));
+          if (fp2.hidden) grant.fp2 = fp2.querySelector("input").checked = false;
+          const itemTabs = item=>grant.fp2 ? item.tabs : item.ordinary_tabs;
+          const items = data.items.filter(item=>grant.tabs
+            ? itemTabs(item).some(key=>tabs.has(key))
+            : grant.fp2 || item.ordinary);
           available.clear();
           items.forEach(item=>available.add(item.entity));
           for (const id of ids) if (!available.has(id)) ids.delete(id);
@@ -296,7 +327,8 @@ class ShareAdmin extends HTMLElement {
             for(const key of item.attributes) extra.append(tick(key,selectedAttributes.has(key),checked=>{
               if(checked) selectedAttributes.add(key); else selectedAttributes.delete(key);
             }));
-            const view = grant.tabs ? data.tabs.find(tab=>tabs.has(tab.key) && item.tabs.includes(tab.key))?.title : item.view;
+            const view = data.tabs.filter(tab=>(!grant.tabs || tabs.has(tab.key)) &&
+              itemTabs(item).includes(tab.key)).map(tab=>tab.title).join(" / ") || item.view;
             rows.append(tick(view+" · "+item.name+" ("+item.entity+")"+(item.editable && board.storage?" ✎":""),ids.has(item.entity),v=>{
               if (v) ids.add(item.entity); else ids.delete(item.entity);
               extra.hidden=!v;
@@ -328,7 +360,7 @@ class ShareAdmin extends HTMLElement {
       }
       const body = {op:"save",version:user?.version, ...Object.fromEntries(new FormData(form)),
         minutes:Number(fields.minutes.value),active:fields.active.checked,days:[...selected].sort(),
-        grants:Object.fromEntries([...grants].map(([key,g])=>[key,{...(g.tabs?{tabs:[...g.tabs]}:{whole:true}),native:g.native,history:g.history,control:g.control,details:g.details,edit:g.edit,attributes:Object.fromEntries([...g.ids].filter(id=>g.attributes[id].size).map(id=>[id,[...g.attributes[id]]])),entities:[...g.ids]}]))};
+        grants:Object.fromEntries([...grants].map(([key,g])=>[key,{...(g.tabs?{tabs:[...g.tabs]}:{whole:true}),native:g.native,fp2:!!g.fp2,history:g.history,control:g.control,details:g.details,edit:g.edit,attributes:Object.fromEntries([...g.ids].filter(id=>g.attributes[id].size).map(id=>[id,[...g.attributes[id]]])),entities:[...g.ids]}]))};
       const submit = form.querySelector("[type=submit]");
       submit.disabled = true;
       if (await this.api(body)) await this.list(!body.active ? t("inactive") : user ? t("saved") : t("created"));

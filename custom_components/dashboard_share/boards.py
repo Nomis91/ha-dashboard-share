@@ -66,10 +66,40 @@ def scoped(config, grant):
     return {**config, "views": [config["views"][i] for i in positions]}, positions
 
 
+def guest_cards(config, allow_fp2=False, entities=None):
+    """Filter FP2 cards before indexing or sending a guest copy. Never edit storage."""
+
+    def visit(value):
+        if isinstance(value, list):
+            return [visit(item) for item in value]
+        if not isinstance(value, dict):
+            return value
+        kind = value.get("type")
+        fp2 = isinstance(kind, str) and kind.lower().startswith("custom:fp2-")
+        if fp2 and not allow_fp2:
+            # A panel view still needs one card. Keep its slot but send no private fields.
+            return {"type": "markdown", "content": "🔒"}
+        result = {key: visit(item) for key, item in value.items()}
+        if fp2 and entities is not None:
+            plan = result.get("floorplan")
+            if isinstance(plan, dict) and isinstance(plan.get("elements"), list):
+                plan["elements"] = [
+                    item
+                    for item in plan["elements"]
+                    if isinstance(item, dict)
+                    and isinstance(item.get("entity"), str)
+                    and item["entity"] in entities
+                ]
+        return result
+
+    return visit(config)
+
+
 def references(config):
     """Index configured entities independently of Lovelace rendering."""
     result = {}
     counts = Counter()
+    overlays = {}
 
     def visit(node, view, siblings=None, position=None):
         if isinstance(node, str):
@@ -99,6 +129,15 @@ def references(config):
                     else None,
                 },
             )
+        kind = node.get("type")
+        if isinstance(kind, str) and kind.lower().startswith("custom:fp2-"):
+            plan = node.get("floorplan")
+            if isinstance(plan, dict) and isinstance(plan.get("elements"), list):
+                for element in plan["elements"]:
+                    if isinstance(element, dict) and isinstance(
+                        element.get("entity"), str
+                    ):
+                        overlays.setdefault(element["entity"], view)
         # State dependencies of conditions, custom cards, subviews, graphs and badges.
         # Only direct entries in a cards array qualify for original edits.
         for key in (
@@ -138,6 +177,10 @@ def references(config):
             continue
         title = view.get("title")
         visit(view, title if isinstance(title, str) and title else f"#{index + 1}")
+    # A floor-plan label is not a second editable card.
+    for eid, view_title in overlays.items():
+        if eid not in result:
+            visit(eid, view_title)
     for eid, count in counts.items():
         if count > 1:
             result[eid]["card"] = None
@@ -221,6 +264,7 @@ def validate_grant(request, refs, storage):
         and len(set(ids)) == len(ids),
         "invalid_entities",
     )
+    check(type(request.get("fp2", False)) is bool)
     mode = request.get("edit")
     check(mode in ("none", "original") and type(request.get("details")) is bool)
     if mode == "original":
@@ -239,6 +283,7 @@ def validate_grant(request, refs, storage):
         "edit": mode,
         "details": request["details"],
         "native": True,
+        "fp2": request.get("fp2", False),
         "control": request.get("control", False),
         "history": request.get("history", False),
     }

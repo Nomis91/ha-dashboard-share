@@ -58,20 +58,31 @@ class Service:
                 config = await self.source.load(key)
                 refs = boards.references(config)
                 tabs = boards.tab_catalog(config) if "strategy" not in config else []
+                restricted = boards.guest_cards(config)
+                ordinary = boards.references(restricted)
+                ordinary_tabs = {eid: [] for eid in refs}
                 membership = {eid: [] for eid in refs}
                 for tab in tabs:
                     view = config["views"][tab["index"]]
+                    safe_view = restricted["views"][tab["index"]]
+                    tab["fp2"] = safe_view != view
+                    for eid in boards.references({"views": [safe_view]}):
+                        if eid in ordinary_tabs and tab["key"]:
+                            ordinary_tabs[eid].append(tab["key"])
                     for eid in boards.references({"views": [view]}):
                         if eid in membership and tab["key"]:
                             membership[eid].append(tab["key"])
                 return {
                     "tabs": tabs,
+                    "fp2": restricted != config,
                     "items": [
                         {
                             "entity": eid,
                             "name": boards.display_name(state, ref),
                             "view": ref["view"],
                             "tabs": membership[eid],
+                            "ordinary": eid in ordinary,
+                            "ordinary_tabs": ordinary_tabs[eid],
                             "editable": ref["card"] is not None,
                             "attributes": native.selectable(state),
                         }
@@ -115,11 +126,15 @@ class Service:
             account["grants"] = {}
             for key, grant in grants.items():
                 check(key in catalog and isinstance(grant, dict))
-                previous = existing and existing["grants"].get(key)
-                if previous and "tabs" in previous and "tabs" not in grant:
+                # Saving without an explicit scope must never grant the entire board.
+                if "tabs" not in grant:
                     check(grant.get("whole") is True, "invalid_tabs", 409)
+                else:
+                    check("whole" not in grant, "invalid_tabs", 409)
                 config, _ = boards.scoped(await self.source.load(key), grant)
-                refs = boards.references(config)
+                refs = boards.references(
+                    boards.guest_cards(config, grant.get("fp2") is True)
+                )
                 available = {
                     k: v for k, v in refs.items() if self.source.state(k) is not None
                 }
@@ -195,7 +210,8 @@ class Service:
                 check(op in ("read", "open", "update", "history", "forecast"))
             original = await self.source.load(key)
             config, positions = boards.scoped(original, grant)
-            refs = boards.references(config)
+            visible = boards.guest_cards(config, grant.get("fp2") is True)
+            refs = boards.references(visible)
             self.authorized(token)
             ids = grant["entities"]
             revision = hmac.digest(
@@ -215,7 +231,9 @@ class Service:
                 }
                 config_id = revision
                 if op == "open":
-                    metadata["config"] = config
+                    metadata["config"] = boards.guest_cards(
+                        config, grant.get("fp2") is True, set(states)
+                    )
                 return {
                     **metadata,
                     "config_id": config_id,

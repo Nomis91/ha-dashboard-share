@@ -121,6 +121,7 @@ async def run(folder):
                         "entities": ["sensor.test"],
                         "edit": "original",
                         "native": True,
+                        "whole": True,
                         "history": True,
                         "details": True,
                     }

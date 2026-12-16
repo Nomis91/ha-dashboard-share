@@ -8,7 +8,7 @@
 
 ## Deutsch
 
-**Version 0.4.2** · [Sicherheit und offene Meldungen](SECURITY.md#deutsch) · [Neue Sprachen und Funktionen](CONTRIBUTING.md#deutsch)
+**Version 0.4.3** · [Sicherheit und offene Meldungen](SECURITY.md#deutsch) · [Neue Sprachen und Funktionen](CONTRIBUTING.md#deutsch)
 
 Gib Gästen Zugriff auf einzelne Dashboards, ohne ein Home-Assistant-Konto für sie anzulegen. Zum Beispiel kann eine Ferienwohnung am Anreisetag ab 15 Uhr ein eigenes Dashboard mit Raumtemperatur und Lichtsteuerung anbieten.
 
@@ -31,11 +31,15 @@ Gib Gästen Zugriff auf einzelne Dashboards, ohne ein Home-Assistant-Konto für 
 
 Unter **Freigaben → Bearbeiten → Dashboards und Rechte** kannst du zum Beispiel den Tab „Wohnzimmer“ freigeben und „Büro“ privat lassen.
 
-1. Aktiviere beim Dashboard **Nur bestimmte Tabs freigeben** und markiere „Wohnzimmer“. Wähle benötigte Unteransichten ebenfalls aus.
+1. Markiere „Wohnzimmer“. Bei einer bestehenden Gesamtfreigabe entferne zuerst den Haken bei **Gesamtes Dashboard einschließlich versteckter und zukünftiger Tabs freigeben**. Prüfe vor dem Speichern die angezeigte Tab-Liste. Wähle benötigte Unteransichten ebenfalls aus.
 2. Bestätige die Freigabe der Tab-Konfiguration. Prüfe die gefilterte Entitätsliste und speichere. Teste auch Links zwischen Karten und Ansichten.
-3. Neue Tabs bleiben ausgeschlossen. Bestehende Freigaben ohne Tab-Auswahl umfassen weiterhin das ganze Dashboard.
+3. Neue Freigaben starten ohne ausgewählte Tabs. Neue Tabs bleiben bei Einzelwahl ausgeschlossen. Bestehende Freigaben ohne Tab-Auswahl umfassen weiterhin das ganze Dashboard.
 
 Die Auswahl folgt dem URL-Pfad des Tabs, ersatzweise seinem Titel. Verwende eindeutige, dauerhafte Pfade und nutze freigegebene Pfade oder Titel nie für private Inhalte. Die Reihenfolge darf sich ändern. Fehlt eine Kennung oder wird sie mehrdeutig, sperrt der Server den Zugriff auf dieses Dashboard bis zur Korrektur. Bei ausgegrauten Tabs vergib in Lovelace einen eindeutigen URL-Pfad. Automatisch per Strategie erzeugte Dashboards unterstützen keine Tab-Auswahl.
+
+**FP2 und mehrfach verwendete Sensoren ab 0.4.3**
+
+Alle Karten in den freigegebenen Tabs eines Dashboards teilen dieselben zugelassenen Live-Daten. Für vollständig getrennte Datenbereiche verwende getrennte Dashboards. Der Server ersetzt Karten mit dem Typ `custom:fp2-…` auch bei bestehenden Freigaben standardmäßig durch ein Schloss. Unter **Bearbeiten → Dashboards und Rechte** kannst du FP2 pro Dashboard ausdrücklich aktivieren. Dann werden auch Grundriss, Geräte- und Raumkonfiguration übertragen. Wähle die erlaubten Grundrisswerte unter **Live-Daten** aus. Andere Custom Cards und statische Bilder können eigene Inhalte anzeigen.
 
 **Vor einer Freigabe prüfen**
 
@@ -80,7 +84,7 @@ Verwende HTTPS oder einen vertrauenswürdigen VPN-Zugang, ein separates Browserp
 
 ## English
 
-**Version 0.4.2** · [Security and open advisories](SECURITY.md#english) · [Adding languages and features](CONTRIBUTING.md#english)
+**Version 0.4.3** · [Security and open advisories](SECURITY.md#english) · [Adding languages and features](CONTRIBUTING.md#english)
 
 Give guests access to selected dashboards without creating Home Assistant accounts for them. For example, a holiday rental can offer guests a dashboard with room temperature and lighting controls starting at 3 pm on arrival day.
 
@@ -103,11 +107,15 @@ Give guests access to selected dashboards without creating Home Assistant accoun
 
 Under **Shares → Edit → Dashboards and permissions**, you can share a Living room tab while keeping an Office tab private.
 
-1. Enable **Share selected tabs only** for the dashboard and select Living room. Include any required subviews explicitly.
+1. Select Living room. For an existing whole-dashboard share, first clear **Share entire dashboard including hidden and future tabs**. Check the displayed tab list before saving. Include any required subviews explicitly.
 2. Confirm sharing the selected tab configurations. Review the filtered list of entities and save. Test links between cards and views.
-3. New tabs stay excluded. Existing shares without a tab selection continue to include the entire dashboard.
+3. New shares start with no tabs selected. New tabs stay excluded when sharing individual tabs. Existing shares without a tab selection continue to include the entire dashboard.
 
 Selection follows the tab URL path or, if absent, its title. Use stable, unique paths and never reuse a shared path or title for private content. Reordering is safe. If an identifier disappears or becomes ambiguous, the server blocks access to that dashboard until corrected. For disabled tabs, assign a unique URL path in Lovelace. Strategy-generated dashboards do not support tab selection.
+
+**FP2 and shared sensors since 0.4.3**
+
+All cards across shared tabs on one dashboard have access to the same approved live data. Use separate dashboards for independent data permissions. The server replaces `custom:fp2-…` cards with a lock by default, including existing shares. Enable FP2 explicitly per dashboard under **Edit → Dashboards and permissions** to share floor plans, devices and room configuration. Choose the permitted floor plan values under **Live data**. Other custom cards and static images can display their own content.
 
 **Before sharing**
 

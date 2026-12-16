@@ -73,6 +73,7 @@ class AccessTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(preview["tabs"][1]["key"], "path:living")
         data = account()
         grant = data["grants"]["house"]
+        grant.pop("whole")
         grant.update(tabs=["path:living"], history=True, control=True)
         grant["entities"].append(HIDDEN)
         with self.assertRaises(Denied):
@@ -106,6 +107,9 @@ class AccessTests(unittest.IsolatedAsyncioTestCase):
     async def test_invalid_tab_scope_and_legacy_editor(self):
         data = account()
         grant = data["grants"]["house"]
+        grant.pop("whole")
+        with self.assertRaises(Denied):
+            await self.s.admin(data)
         key = "title:Wohnbereich"
         for tabs in ([], None, [None], [key, key], ["unknown"], [{}], key):
             grant["tabs"] = tabs
@@ -154,6 +158,87 @@ class AccessTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse((await self.call("read"))["items"])
         with self.assertRaises(Denied):
             await self.call("detail", index=0)
+
+    async def test_fp2_requires_separate_approval(self):
+        plan = {
+            "type": "custom:fp2-floorplan-card-v2",
+            "device": "private-device",
+            "floorplan": {
+                "type": "picture-elements",
+                "image": "/private-plan.png",
+                "elements": [
+                    {"type": "state-label", "entity": TEMP},
+                    {"type": "state-icon", "entity": HIDDEN},
+                ],
+            },
+        }
+        self.s.source.config["views"].append({"title": "Floor", "cards": [plan]})
+        preview = await self.s.admin({"op": "preview", "board": "house"})
+        self.assertTrue(preview["fp2"])
+        items = {row["entity"]: row for row in preview["items"]}
+        self.assertIn("title:Floor", items[TEMP]["tabs"])
+        self.assertNotIn("title:Floor", items[TEMP]["ordinary_tabs"])
+        self.assertFalse(items[HIDDEN]["ordinary"])
+        data = account()
+        grant = data["grants"]["house"]
+        grant["entities"].append(HIDDEN)
+        for value in (False, "true", 1):
+            grant["fp2"] = value
+            with self.assertRaises(Denied):
+                await self.s.admin(data)
+        await self.setup_guest()
+        stored = self.s.accounts["gast"]["grants"]["house"]
+        del stored["fp2"]
+        result = await self.call("open")
+        self.assertIn(TEMP, result["states"])
+        self.assertNotIn("private-plan", str(result))
+        self.assertNotIn("private-device", str(result))
+        self.assertNotIn("custom:fp2", str(result))
+        self.assertNotIn(HIDDEN, (await self.call("update"))["states"])
+        self.assertEqual(len(plan["floorplan"]["elements"]), 2)
+        stored["fp2"] = True
+        result = await self.call("open")
+        shared = result["config"]["views"][-1]["cards"][0]["floorplan"]
+        self.assertEqual([x["entity"] for x in shared["elements"]], [TEMP])
+        self.assertEqual(len(plan["floorplan"]["elements"]), 2)
+        stored["tabs"] = ["title:Floor"]
+        stored["fp2"] = False
+        self.assertEqual((await self.call("open"))["states"], {})
+        self.assertEqual((await self.call("read"))["items"], [])
+
+    async def test_only_home_includes_nested_floorplan_sensors(self):
+        plan = {
+            "type": "custom:fp2-floorplan-card-v2",
+            "floorplan": {
+                "type": "picture-elements",
+                "elements": [{"type": "state-label", "entity": TEMP}],
+            },
+        }
+        self.s.source.config["views"] = [
+            {"title": "Home", "cards": [plan]},
+            {"title": "Temperature", "cards": [{"type": "tile", "entity": TEMP}]},
+            {"title": "Power", "cards": [{"type": "tile", "entity": LAMP}]},
+            {"title": "Presence", "cards": [{"type": "tile", "entity": HIDDEN}]},
+        ]
+        preview = await self.s.admin({"op": "preview", "board": "house"})
+        item = next(i for i in preview["items"] if i["entity"] == TEMP)
+        self.assertEqual(item["tabs"], ["title:Home", "title:Temperature"])
+        data = account()
+        grant = data["grants"]["house"]
+        grant.update(tabs=["title:Home"], entities=[TEMP], fp2=True)
+        with self.assertRaises(Denied):
+            await self.s.admin(data)
+        grant.pop("whole")
+        await self.setup_guest(grants=data["grants"])
+        for op in ("open", "update"):
+            result = await self.call(op)
+            self.assertEqual(set(result["states"]), {TEMP})
+            self.assertNotIn(HIDDEN, str(result))
+            self.assertNotIn(LAMP, str(result))
+        self.assertEqual(
+            (await self.call("open"))["config"]["views"],
+            [{"title": "Home", "cards": [plan]}],
+        )
 
     async def test_native_config_and_states(self):
         await self.setup_guest()
