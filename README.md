@@ -1,5 +1,9 @@
 # <img src="custom_components/dashboard_share/brand/icon.png" width="48" height="48" alt=""> Dashboard Share
 
+<!-- HACS-ignore-start -->
+[![Im Marketplace öffnen / Open in Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=Nomis91&repository=ha-dashboard-share&category=integration)
+<!-- HACS-ignore-end -->
+
 [Deutsch](#deutsch) · [English](#english) · [Tests](https://github.com/Nomis91/ha-dashboard-share/actions)
 
 ## Deutsch
@@ -12,7 +16,7 @@ Gib Gästen Zugriff auf einzelne Dashboards, ohne ein Home-Assistant-Konto für 
 
 ### Installation
 
-1. Installiere **Dashboard Share** im Marketplace als Integration. Falls die Suche nichts findet, füge `https://github.com/Nomis91/ha-dashboard-share` als benutzerdefiniertes Repository der Kategorie **Integration** hinzu. Alternativ kopiere den Ordner `custom_components/dashboard_share` mit allen Unterordnern nach `/config/custom_components/dashboard_share`.
+1. Öffne [Dashboard Share im Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=Nomis91&repository=ha-dashboard-share&category=integration), bestätige bei Bedarf das Hinzufügen des Repositorys und installiere die Integration. Falls die Suche nichts findet, füge `https://github.com/Nomis91/ha-dashboard-share` als benutzerdefiniertes Repository der Kategorie **Integration** hinzu. Alternativ kopiere den Ordner `custom_components/dashboard_share` mit allen Unterordnern nach `/config/custom_components/dashboard_share`.
 2. Starte Home Assistant neu. Öffne **Einstellungen → Geräte & Dienste → Integration hinzufügen → Dashboard Share** und schließe die Einrichtung ab. Bei einem Update genügt nach dem Neustart ein Neuladen der Seite.
 3. Öffne **Freigaben** in der Seitenleiste. In Version 0.3.0 heißt die Schaltfläche noch **+ Gastkonto**.
 
@@ -84,7 +88,7 @@ Give guests access to selected dashboards without creating Home Assistant accoun
 
 ### Installation
 
-1. Install **Dashboard Share** as an integration in Marketplace. If the search returns no results, add `https://github.com/Nomis91/ha-dashboard-share` as a custom repository in the **Integration** category. Alternatively, copy the entire `custom_components/dashboard_share` folder to `/config/custom_components/dashboard_share`.
+1. Open [Dashboard Share in Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=Nomis91&repository=ha-dashboard-share&category=integration), confirm adding the repository if prompted and install the integration. If the search returns no results, add `https://github.com/Nomis91/ha-dashboard-share` as a custom repository in the **Integration** category. Alternatively, copy the entire `custom_components/dashboard_share` folder to `/config/custom_components/dashboard_share`.
 2. Restart Home Assistant. Open **Settings → Devices & services → Add integration → Dashboard Share** and complete setup. For an update, refresh the page after restarting.
 3. Open **Shares** in the sidebar. In version 0.3.0 the button is still called **+ Guest account**.
 
