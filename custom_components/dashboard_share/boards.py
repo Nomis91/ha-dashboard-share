@@ -24,6 +24,48 @@ DETAILS = (
 )
 
 
+def tab_catalog(config):
+    """Use a unique path or title, never the position of a view."""
+    tabs = []
+    for index, view in enumerate(config.get("views", [])):
+        if not isinstance(view, dict):
+            continue
+        path, title = view.get("path"), view.get("title")
+        key = None
+        if isinstance(path, str) and path:
+            key = "path:" + path
+        elif isinstance(title, str) and title:
+            key = "title:" + title
+        tabs.append(
+            {"key": key, "title": title or path or f"#{index + 1}", "index": index}
+        )
+    counts = Counter(tab["key"] for tab in tabs)
+    for tab in tabs:
+        if counts[tab["key"]] != 1:
+            tab["key"] = None
+    return tabs
+
+
+def scoped(config, grant):
+    """Return only authorized views and their original positions for write-back."""
+    if "tabs" not in grant:
+        return config, None
+    keys = grant["tabs"]
+    check(
+        isinstance(keys, list) and keys and all(isinstance(k, str) and k for k in keys),
+        "invalid_tabs",
+        403,
+    )
+    selected = set(keys)
+    positions = [t["index"] for t in tab_catalog(config) if t["key"] in selected]
+    check(
+        len(positions) == len(keys) == len(selected) and "strategy" not in config,
+        "invalid_tabs",
+        403,
+    )
+    return {**config, "views": [config["views"][i] for i in positions]}, positions
+
+
 def references(config):
     """Index configured entities independently of Lovelace rendering."""
     result = {}

@@ -59,17 +59,26 @@ async def main():
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
         await page.goto(str(server.make_url("/")))
-        await page.get_by_text("+ Gastkonto").click()
+        await expect(page.get_by_text("Deine erste Freigabe")).to_be_visible()
+        await expect(page.locator("a")).to_have_count(0)
+        await page.get_by_role("button", name="+ Neue Freigabe").click()
         await page.locator("[name=username]").fill("gast")
         await page.locator("[name=password]").fill(PASSWORD)
         await page.get_by_text("Wohnung", exact=True).click()
-        await page.get_by_text("Alle / keine").click()
+        await expect(page.get_by_text("Ohne Auswahl", exact=False)).to_be_visible()
+        await page.get_by_text("Alle auswählen").click()
+        await expect(page.get_by_text("Ohne Auswahl", exact=False)).to_be_hidden()
+        await expect(page.get_by_text("Auswahl aufheben")).to_be_visible()
         await page.get_by_text("Vollständige Lovelace-Konfiguration freigeben").click()
         await page.get_by_text("Schalten und Lichtsteuerung", exact=False).click()
         await page.locator("select").select_option("original")
         await page.get_by_text("Entitäten anklickbar", exact=False).click()
         await page.locator("[type=submit]").click()
         await expect(page.get_by_text("Sperren")).to_be_visible()
+        await expect(page.get_by_text("Link kopieren")).to_be_visible()
+        await expect(
+            page.get_by_text("Freigabe gespeichert.", exact=False)
+        ).to_be_visible()
         guest = await browser.new_page(viewport={"width": 375, "height": 810})
         guest.set_default_timeout(6000)
         guest.on("pageerror", lambda e: errors.append(str(e)))
@@ -99,7 +108,12 @@ async def main():
             await expect(frame.locator("hui-tile-card")).to_be_visible(timeout=18000)
             await expect(frame.locator("hui-entities-card")).to_be_visible()
             await expect(frame.get_by_text("Custom works")).to_be_visible()
-            await expect(frame.get_by_role("tab", name="Wohnbereich")).to_be_visible()
+            if locale == "de":
+                await expect(
+                    frame.get_by_role("tab", name="Wohnbereich")
+                ).to_be_visible()
+            else:
+                await expect(frame.get_by_role("tab", name="Second")).to_have_count(0)
             return frame
 
         frame = await sign_in("de")
@@ -121,6 +135,9 @@ async def main():
         await guest.get_by_text("Abmelden").click()
         await page.goto(str(server.make_url("/?zz")))
         await page.get_by_role("button", name="Edit", exact=True).click()
+        await page.get_by_text("Share selected tabs only").click()
+        await page.get_by_text("Wohnbereich", exact=True).click()
+        await page.get_by_text("Share selected tab configurations", exact=False).click()
         await page.locator("select").select_option("none")
         await page.get_by_text("Clickable entities", exact=False).click()
         await page.locator("[type=submit]").click()

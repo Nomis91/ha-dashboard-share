@@ -4,28 +4,50 @@
 
 ## Deutsch
 
-**Version 0.3.0** · [Sicherheit und offene Meldungen](SECURITY.md#deutsch) · [Neue Sprachen und Funktionen](CONTRIBUTING.md#deutsch)
+**Version 0.4.0** · [Sicherheit und offene Meldungen](SECURITY.md#deutsch) · [Neue Sprachen und Funktionen](CONTRIBUTING.md#deutsch)
 
-Bei unbekannter Sprache oder fehlenden Texten verwendet Dashboard Share Englisch. Regionale Varianten wie `de-AT` verwenden die Basissprache, sofern es keinen eigenen Katalog gibt. Ohne Linkvorgabe verwendet die Gastanmeldung die Browsersprache.
+Gib Gästen Zugriff auf einzelne Dashboards, ohne ein Home-Assistant-Konto für sie anzulegen. Zum Beispiel kann eine Ferienwohnung am Anreisetag ab 15 Uhr ein eigenes Dashboard mit Raumtemperatur und Lichtsteuerung anbieten.
 
-Dashboard Share stellt ausgewählte Lovelace-Dashboards über eigene Gastkonten bereit. Seit Version 0.2.0 lädt der Gastbrowser die Lovelace-Oberfläche aus deiner Home-Assistant-Installation, die gespeicherte Originalkonfiguration, die Themes und die registrierten lokalen Dashboard-Ressourcen. Lovelace selbst platziert Ansichten, Abschnitte, Stapel, Badges und Karten. Dadurch gelten auch die üblichen Unterschiede zwischen Mobilgerät und Desktop.
+**Schon eingerichtet?** Öffne als Administrator **Seitenleiste → Freigaben → + Neue Freigabe**. Auf dem Dashboard selbst erscheint kein zusätzliches Symbol. Fehlt der Eintrag, öffne auf deiner Home-Assistant-Adresse den Pfad `/dashboard-share`. Prüfe deine Adminrechte und die ausgeblendeten Einträge der Seitenleiste. Je nach Systemsprache heißt der Eintrag **Shares**.
+
+### Installation
+
+1. Installiere **Dashboard Share** im Marketplace als Integration. Falls die Suche nichts findet, füge `https://github.com/Nomis91/ha-dashboard-share` als benutzerdefiniertes Repository der Kategorie **Integration** hinzu. Alternativ kopiere den Ordner `custom_components/dashboard_share` mit allen Unterordnern nach `/config/custom_components/dashboard_share`.
+2. Starte Home Assistant neu. Öffne **Einstellungen → Geräte & Dienste → Integration hinzufügen → Dashboard Share** und schließe die Einrichtung ab. Bei einem Update genügt nach dem Neustart ein Neuladen der Seite.
+3. Öffne **Freigaben** in der Seitenleiste. In Version 0.3.0 heißt die Schaltfläche noch **+ Gastkonto**.
+
+### Erste Freigabe anlegen
+
+1. **Gastkonto** · Wähle **+ Neue Freigabe**. Vergib einen Benutzernamen und ein eigenes Kennwort mit mindestens 12 Zeichen. Lass **Konto aktiviert** eingeschaltet, wenn der Zugang im gewählten Zeitraum funktionieren soll.
+2. **Zugriffszeiten** · Wähle die erlaubten Tage. Leere Datums- und Zeitfelder erlauben ganztägigen Zugriff an diesen Tagen. Die Sitzungsdauer begrenzt die Zeit bis zur nächsten Anmeldung.
+3. **Dashboards und Rechte** · Klicke den Dashboard-Namen an. Wähle das gesamte Dashboard oder einzelne Tabs und bestätige die angezeigte Freigabe. Wähle unter **Live-Daten** die benötigten Entitäten aus. Für reinen Lesezugriff lass Steuerung und Bearbeitung ausgeschaltet.
+4. **Speichern und testen** · Klicke **Speichern → Link kopieren**. Öffne den Link in einem privaten Browserfenster und teste die Rechte. Übermittle das Kennwort separat.
+
+### Nur einzelne Tabs teilen
+
+Unter **Freigaben → Bearbeiten → Dashboards und Rechte** kannst du zum Beispiel den Tab „Wohnzimmer“ freigeben und „Büro“ privat lassen.
+
+1. Aktiviere beim Dashboard **Nur bestimmte Tabs freigeben** und markiere „Wohnzimmer“. Wähle benötigte Unteransichten ebenfalls aus.
+2. Bestätige die Freigabe der Tab-Konfiguration. Prüfe die gefilterte Entitätsliste und speichere. Teste auch Links zwischen Karten und Ansichten.
+3. Neue Tabs bleiben ausgeschlossen. Bestehende Freigaben ohne Tab-Auswahl umfassen weiterhin das ganze Dashboard.
+
+Die Auswahl folgt dem URL-Pfad des Tabs, ersatzweise seinem Titel. Verwende eindeutige, dauerhafte Pfade und nutze freigegebene Pfade oder Titel nie für private Inhalte. Die Reihenfolge darf sich ändern. Fehlt eine Kennung oder wird sie mehrdeutig, sperrt der Server den Zugriff auf dieses Dashboard bis zur Korrektur. Bei ausgegrauten Tabs vergib in Lovelace einen eindeutigen URL-Pfad. Automatisch per Strategie erzeugte Dashboards unterstützen keine Tab-Auswahl.
 
 **Vor einer Freigabe prüfen**
 
-Gäste erhalten die **vollständige Dashboard-Konfiguration** einschließlich ausgeblendeter Ansichten, Entitäts-IDs, Kartentexte, Links, Ressourcen und späterer Änderungen. Die Auswahl der Entitäten begrenzt die Live-Daten und Bedienrechte. Hinterlege keine Geheimnisse in den freigegebenen Dashboards. Verwende nur vertrauenswürdige Ressourcen. Eine Karte kann eigenen JavaScript-Code ausführen und eigene Dialoge öffnen.
+Bei Tab-Auswahl sendet der Server nur die gewählten Ansichten und gemeinsame Einstellungen. Diese können weiterhin Links, Namen und Entitäts-IDs enthalten. Bei Freigabe des gesamten Dashboards erhalten Gäste die **vollständige Dashboard-Konfiguration** einschließlich ausgeblendeter Ansichten, Entitäts-IDs, Kartentexte, Links, Ressourcen und späterer Änderungen. Die Auswahl der Entitäten begrenzt die Live-Daten und Bedienrechte. Hinterlege keine Geheimnisse in den freigegebenen Dashboards. Verwende nur vertrauenswürdige Ressourcen. Eine Karte kann eigenen JavaScript-Code ausführen und eigene Dialoge öffnen.
+
+### Gastzugang verwalten
+
+Alle Gäste nutzen denselben Link `/api/dashboard_share/guest`. Das Konto bestimmt die Rechte. Über **☰** unten rechts wechseln Gäste das Dashboard oder melden sich ab. Unter **Freigaben → Bearbeiten** kannst du weitere Dashboards zum Konto hinzufügen. **Sperren** beendet aktive Sitzungen sofort. Zum Entsperren wähle **Bearbeiten → Konto aktiviert → Speichern**.
 
 **Update von 0.1.0**
 
 Die alte Gastansicht entfällt. Alte Freigaben bleiben gesperrt, bis du das Konto unter **Freigaben → Bearbeiten** öffnest, die vollständige Freigabe pro Dashboard bestätigst und speicherst. Gastnamen und Reihenfolgen aus der früheren separaten Darstellung werden nicht übernommen.
 
-### Installation und Einrichtung
+Bei unbekannter Sprache oder fehlenden Texten verwendet Dashboard Share Englisch. Regionale Varianten wie `de-AT` verwenden die Basissprache, sofern es keinen eigenen Katalog gibt. Ohne Linkvorgabe verwendet die Gastanmeldung die Browsersprache. Mit `?lang=de` oder `?lang=en` kannst du die Sprache vorbelegen.
 
-1. Kopiere aus dem ZIP den Ordner `custom_components/dashboard_share` mit allen Unterordnern nach `/config/custom_components/dashboard_share`. Bei einem Update den bisherigen Integrationsordner ersetzen. Starte Home Assistant neu.
-2. Öffne **Einstellungen → Geräte & Dienste → Integration hinzufügen → Dashboard Share**. Bei einem Update lade den Browser neu.
-3. Gehe als Administrator zu **Freigaben → + Gastkonto**. Verwende einen eigenen Benutzernamen und ein unabhängiges Kennwort mit mindestens 12 Zeichen. Die Verwaltung verwendet die Sprache des HA-Profils. Der Seitenleisteneintrag orientiert sich an der Systemsprache.
-4. Lege Zeitraum, Wochentage und Sitzungsdauer fest. Wähle die Dashboards aus. Bestätige die Freigabe der Konfiguration und wähle für jedes Dashboard die benötigten Live-Entitäten aus. Schalte weitere Rechte einzeln frei.
-5. Kopiere den Gastlink und teste ihn in einem separaten Browserprofil. Standardpfad ist `/api/dashboard_share/guest`. Gäste wählen Deutsch oder Englisch. Mit `?lang=de` oder `?lang=en` kannst du die Sprache vorbelegen. Eigene Texte und Entitätsnamen bleiben wie im Original.
-6. Im Gastfenster öffnet **☰** unten rechts die Dashboard-Auswahl, die zulässigen Bearbeitungsfunktionen und die Abmeldung.
+Dashboard Share stellt ausgewählte Lovelace-Dashboards über eigene Gastkonten bereit. Seit Version 0.2.0 lädt der Gastbrowser die Lovelace-Oberfläche aus deiner Home-Assistant-Installation, die gespeicherte Originalkonfiguration, die Themes und die registrierten lokalen Dashboard-Ressourcen. Lovelace selbst platziert Ansichten, Abschnitte, Stapel, Badges und Karten. Dadurch gelten auch die üblichen Unterschiede zwischen Mobilgerät und Desktop.
 
 ### Rechte und Kompatibilität
 
@@ -54,28 +76,50 @@ Verwende HTTPS oder einen vertrauenswürdigen VPN-Zugang, ein separates Browserp
 
 ## English
 
-**Version 0.3.0** · [Security and open advisories](SECURITY.md#english) · [Adding languages and features](CONTRIBUTING.md#english)
+**Version 0.4.0** · [Security and open advisories](SECURITY.md#english) · [Adding languages and features](CONTRIBUTING.md#english)
 
-Dashboard Share falls back to English for unknown languages and missing messages. Regional variants such as `de-AT` use the base language if no exact catalog exists. Guest sign-in uses the browser language unless the link specifies a language.
+Give guests access to selected dashboards without creating Home Assistant accounts for them. For example, a holiday rental can offer guests a dashboard with room temperature and lighting controls starting at 3 pm on arrival day.
 
-Dashboard Share provides separate guest accounts for selected Lovelace dashboards. Starting with 0.2.0 the guest browser loads the Lovelace frontend from your Home Assistant installation, the saved original configuration, themes and registered local dashboard resources. Lovelace arranges views, sections, stacks, badges and cards. Its normal responsive layout applies on desktop and mobile.
+**Already set up?** As an administrator, open **Sidebar → Shares → + New share**. There is no extra icon on the dashboard itself. If the entry is missing, open `/dashboard-share` on your Home Assistant host. Check your admin privileges and hidden sidebar items. Depending on the system language, the entry may be called **Freigaben**.
+
+### Installation
+
+1. Install **Dashboard Share** as an integration in Marketplace. If the search returns no results, add `https://github.com/Nomis91/ha-dashboard-share` as a custom repository in the **Integration** category. Alternatively, copy the entire `custom_components/dashboard_share` folder to `/config/custom_components/dashboard_share`.
+2. Restart Home Assistant. Open **Settings → Devices & services → Add integration → Dashboard Share** and complete setup. For an update, refresh the page after restarting.
+3. Open **Shares** in the sidebar. In version 0.3.0 the button is still called **+ Guest account**.
+
+### Create your first share
+
+1. **Guest account** · Select **+ New share**. Choose a username and a unique password of at least 12 characters. Leave **Account enabled** checked for access during the selected period.
+2. **Access times** · Select the allowed days. Leave dates and times blank for all-day access on those days. Session length determines when guests must sign in again.
+3. **Dashboards and permissions** · Click the dashboard name. Choose the whole dashboard or individual tabs and confirm the displayed scope. Under **Live data**, select the required entities. For read-only access, leave controls and editing disabled.
+4. **Save and test** · Select **Save → Copy link**. Open the link in a private browser window to verify access. Send the password separately.
+
+### Share individual tabs
+
+Under **Shares → Edit → Dashboards and permissions**, you can share a Living room tab while keeping an Office tab private.
+
+1. Enable **Share selected tabs only** for the dashboard and select Living room. Include any required subviews explicitly.
+2. Confirm sharing the selected tab configurations. Review the filtered list of entities and save. Test links between cards and views.
+3. New tabs stay excluded. Existing shares without a tab selection continue to include the entire dashboard.
+
+Selection follows the tab URL path or, if absent, its title. Use stable, unique paths and never reuse a shared path or title for private content. Reordering is safe. If an identifier disappears or becomes ambiguous, the server blocks access to that dashboard until corrected. For disabled tabs, assign a unique URL path in Lovelace. Strategy-generated dashboards do not support tab selection.
 
 **Before sharing**
 
-Guests receive the **complete dashboard configuration**, including hidden views, entity IDs, card text, links, resources and future changes. Entity selection limits live data and control permissions. Keep secrets out of shared configurations. Only use trusted resources. Cards can run their own JavaScript and open their own dialogs.
+With tab selection, the server sends only selected views and shared dashboard settings. These can still contain links, names and entity IDs. Sharing the entire dashboard sends the **complete dashboard configuration**, including hidden views, entity IDs, card text, links, resources and future changes. Entity selection limits live data and control permissions. Keep secrets out of shared configurations. Only use trusted resources. Cards can run their own JavaScript and open their own dialogs.
+
+### Manage guest access
+
+All guests use the same link at `/api/dashboard_share/guest`. Their account determines permissions. Guests can switch dashboards or sign out using **☰** at the bottom right. Use **Shares → Edit** to add dashboards to an existing account. **Disable** ends active sessions immediately. To restore access, choose **Edit → Account enabled → Save**.
 
 **Upgrading from 0.1.0**
 
 The separate guest layout has been retired. Existing shares remain blocked until you open **Shares → Edit**, confirm full configuration sharing for each dashboard and save the account. Custom names and ordering from the old guest layout are discarded.
 
-### Installation and setup
+Dashboard Share falls back to English for unknown languages and missing messages. Regional variants such as `de-AT` use the base language if no exact catalog exists. Guest sign-in uses the browser language unless the link specifies a language. Append `?lang=en` or `?lang=de` to preselect a language.
 
-1. From the ZIP, copy `custom_components/dashboard_share` and all its subfolders to `/config/custom_components/dashboard_share`. Replace the previous integration folder on upgrade. Restart Home Assistant.
-2. Open **Settings → Devices & services → Add integration → Dashboard Share**. On upgrade, refresh the browser.
-3. As an administrator, open **Shares → + Guest account**. Use a separate username and a unique password of at least 12 characters. The admin panel follows your HA profile language. The sidebar label follows the system language.
-4. Set the date range, weekdays, time window and session length. Select dashboards, confirm configuration sharing and select the required live entities for each dashboard. Enable additional permissions individually.
-5. Copy the guest link and test it in a separate browser profile. The default path is `/api/dashboard_share/guest`. Guests can select English or German. Append `?lang=en` or `?lang=de` to preselect a language. Your dashboard text and entity names stay as configured.
-6. Use **☰** at the bottom right to switch dashboards, access permitted editing tools or sign out.
+Dashboard Share provides separate guest accounts for selected Lovelace dashboards. Starting with 0.2.0 the guest browser loads the Lovelace frontend from your Home Assistant installation, the saved original configuration, themes and registered local dashboard resources. Lovelace arranges views, sections, stacks, badges and cards. Its normal responsive layout applies on desktop and mobile.
 
 ### Permissions and compatibility
 

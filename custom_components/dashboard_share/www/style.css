@@ -37,6 +37,9 @@ input,select {width:100%;margin-top:5px;font-weight:400;font-size:16px;min-width
 input[type=checkbox] {width:19px;height:19px;accent-color:var(--accent);margin:0;flex:none}
 .tick {cursor:pointer;flex-wrap:nowrap}
 .days .tick {margin:0;gap:6px}
+.disclosure {border-left:4px solid #d88c16;padding:10px 16px;background:var(--paper)}
+.boards h3 {margin-top:20px}
+.boards .card>.tick {font-size:18px}
 .rows {max-height:300px;overflow:auto;border-top:1px solid var(--stroke)}
 .rows label {font-weight:400}
 .fields {display:grid;gap:0 16px}

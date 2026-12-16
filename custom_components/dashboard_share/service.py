@@ -55,19 +55,29 @@ class Service:
             if op == "preview":
                 key = string(data.get("board"))
                 check(key in catalog)
-                refs = boards.references(await self.source.load(key))
+                config = await self.source.load(key)
+                refs = boards.references(config)
+                tabs = boards.tab_catalog(config) if "strategy" not in config else []
+                membership = {eid: [] for eid in refs}
+                for tab in tabs:
+                    view = config["views"][tab["index"]]
+                    for eid in boards.references({"views": [view]}):
+                        if eid in membership and tab["key"]:
+                            membership[eid].append(tab["key"])
                 return {
+                    "tabs": tabs,
                     "items": [
                         {
                             "entity": eid,
                             "name": boards.display_name(state, ref),
                             "view": ref["view"],
+                            "tabs": membership[eid],
                             "editable": ref["card"] is not None,
                             "attributes": native.selectable(state),
                         }
                         for eid, ref in refs.items()
                         if (state := self.source.state(eid)) is not None
-                    ]
+                    ],
                 }
             user = string(data.get("username"))
             existing = self.accounts.get(user)
@@ -105,13 +115,19 @@ class Service:
             account["grants"] = {}
             for key, grant in grants.items():
                 check(key in catalog and isinstance(grant, dict))
-                refs = boards.references(await self.source.load(key))
+                previous = existing and existing["grants"].get(key)
+                if previous and "tabs" in previous and "tabs" not in grant:
+                    check(grant.get("whole") is True, "invalid_tabs", 409)
+                config, _ = boards.scoped(await self.source.load(key), grant)
+                refs = boards.references(config)
                 available = {
                     k: v for k, v in refs.items() if self.source.state(k) is not None
                 }
                 account["grants"][key] = boards.validate_grant(
                     grant, available, catalog[key]["storage"]
                 )
+                if "tabs" in grant:
+                    account["grants"][key]["tabs"] = grant["tabs"]
                 attrs = grant.get("attributes", {})
                 check(isinstance(attrs, dict))
                 for eid, keys in attrs.items():
@@ -177,7 +193,8 @@ class Service:
                 check(mode == "original" and catalog[key]["storage"], status=403)
             else:
                 check(op in ("read", "open", "update", "history", "forecast"))
-            config = await self.source.load(key)
+            original = await self.source.load(key)
+            config, positions = boards.scoped(original, grant)
             refs = boards.references(config)
             self.authorized(token)
             ids = grant["entities"]
@@ -301,5 +318,10 @@ class Service:
             else:
                 check(False, "forbidden", 403)
             self.authorized(token)
-            await self.source.save(key, config, updated)
+            if positions is not None:
+                views = list(original["views"])
+                for pos, view in zip(positions, updated["views"], strict=True):
+                    views[pos] = view
+                updated = {**original, "views": views}
+            await self.source.save(key, original, updated)
             return {}

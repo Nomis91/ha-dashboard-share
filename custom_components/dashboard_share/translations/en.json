@@ -3,9 +3,11 @@
     "step": {
       "user": {
         "title": "Set up Dashboard Share",
-        "description": "Adds an administrator panel and an empty guest sign-in page. No dashboards are shared until you select them."
+        "description": "Share Lovelace dashboards or individual tabs with separate guest accounts. Choose when guests have access and which entities they can view or control.\n\nAfter setup, open **Shares → + New share** in the sidebar as an administrator. Nothing is shared until you save there."
       }
     },
-    "abort": { "already_configured": "Dashboard Share is already configured." }
+    "abort": {
+      "already_configured": "Dashboard Share is set up. Open [Shares](/dashboard-share) in the sidebar and select **+ New share**."
+    }
   }
 }

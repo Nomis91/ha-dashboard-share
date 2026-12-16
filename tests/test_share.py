@@ -64,6 +64,63 @@ class AccessTests(unittest.IsolatedAsyncioTestCase):
             "127.0.0.1",
         )
 
+    async def test_tab_scope_and_write_back(self):
+        views = self.s.source.config["views"]
+        views[0]["path"] = "living"
+        private = {"title": "Office", "cards": [{"type": "tile", "entity": HIDDEN}]}
+        views.insert(0, private)
+        preview = await self.s.admin({"op": "preview", "board": "house"})
+        self.assertEqual(preview["tabs"][1]["key"], "path:living")
+        data = account()
+        grant = data["grants"]["house"]
+        grant.update(tabs=["path:living"], history=True, control=True)
+        grant["entities"].append(HIDDEN)
+        with self.assertRaises(Denied):
+            await self.s.admin(data)
+        grant["entities"].remove(HIDDEN)
+        await self.setup_guest(mode="original", grants=data["grants"])
+        result = await self.call("open")
+        self.assertEqual(result["config"]["views"], [views[1]])
+        self.assertNotIn("Office", str(result))
+        self.assertNotIn(HIDDEN, result["states"])
+        with self.assertRaises(Denied):
+            await self.call("history", entities=[HIDDEN])
+        with self.assertRaises(Denied):
+            await self.call("control", entity=HIDDEN)
+        await self.call("rename", index=0, name="Room", label="")
+        views = self.s.source.config["views"]
+        self.assertEqual(views[0], private)
+        self.assertEqual(len(views), 3)
+        views.reverse()
+        self.assertEqual(
+            (await self.call("open"))["config"]["views"][0]["path"], "living"
+        )
+        views.append({"path": "living", "title": "Private duplicate"})
+        with self.assertRaises(Denied):
+            await self.call("open")
+        views.pop()
+        views.pop(1)
+        with self.assertRaises(Denied):
+            await self.call("update")
+
+    async def test_invalid_tab_scope_and_legacy_editor(self):
+        data = account()
+        grant = data["grants"]["house"]
+        key = "title:Wohnbereich"
+        for tabs in ([], None, [None], [key, key], ["unknown"], [{}], key):
+            grant["tabs"] = tabs
+            with self.assertRaises(Denied):
+                await self.s.admin(data)
+        grant["tabs"] = [key]
+        await self.s.admin(data)
+        data["version"] = self.s.accounts["gast"]["version"]
+        del grant["tabs"]
+        with self.assertRaises(Denied):
+            await self.s.admin(data)
+        grant["whole"] = True
+        await self.s.admin(data)
+        self.assertNotIn("tabs", self.s.accounts["gast"]["grants"]["house"])
+
     async def test_password_and_read_only(self):
         await self.setup_guest()
         self.assertNotIn(PASSWORD, str(self.s.store.data))

@@ -3,9 +3,11 @@
     "step": {
       "user": {
         "title": "Dashboard Share einrichten",
-        "description": "Erstellt den Admin-Bereich Freigaben und eine leere Gastanmeldung. Dashboards werden erst nach deiner Auswahl freigegeben."
+        "description": "Teile Lovelace-Dashboards oder einzelne Tabs mit eigenen Gastkonten. Du bestimmst, wann Gäste zugreifen und welche Entitäten sie sehen oder bedienen können.\n\nNach der Einrichtung öffnest du als Administrator **Freigaben → + Neue Freigabe** in der Seitenleiste. Erst wenn du dort speicherst, entsteht eine Freigabe."
       }
     },
-    "abort": { "already_configured": "Dashboard Share ist bereits eingerichtet." }
+    "abort": {
+      "already_configured": "Dashboard Share ist eingerichtet. Öffne [Freigaben](/dashboard-share) in der Seitenleiste und wähle **+ Neue Freigabe**."
+    }
   }
 }
