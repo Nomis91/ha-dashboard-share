@@ -40,11 +40,8 @@ function button(text,fn) {
   el.className="secondary";
   return el;
 }
-function report(reason) {
-  const message=reason==="control" ? t("action_denied") :
-    t("unsupported");
-  $("#status").textContent=message;
-  if (reason==="control" && !menu.open) menu.showModal();
+function report() {
+  $("#status").textContent=t("unsupported");
 }
 async function request(op, body={}) {
   const seq=serial;
@@ -57,6 +54,7 @@ async function request(op, body={}) {
     const data=await response.json();
     if (seq!==serial) return null;
     if (response.ok) return data;
+    if (op==="control" && response.status===403 && data.code==="forbidden") return null;
     const message=data.message||t("denied");
     if (!token) notice.textContent=message;
     else if (["control","rename","move","forecast","history"].includes(op)) {

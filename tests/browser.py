@@ -175,7 +175,9 @@ async def main():
         await page.get_by_role("button", name="Entfernen", exact=True).click()
         await expect(link).to_have_count(0)
         await page.set_viewport_size({"width": 1070, "height": 920})
-        guest = await browser.new_page(viewport={"width": 375, "height": 810})
+        guest = await browser.new_page(
+            has_touch=True, viewport={"width": 375, "height": 810}
+        )
         guest.set_default_timeout(6000)
         guest.on("pageerror", lambda e: errors.append(str(e)))
 
@@ -219,13 +221,10 @@ async def main():
             await expect(guest.locator("dialog")).to_be_hidden()
             await expect(guest.locator("#status")).to_be_empty()
             await frame.get_by_text("Custom works").click()
-            await expect(guest.locator("dialog")).to_be_visible()
-            await expect(guest.locator("#status")).to_have_text(
-                "Diese Aktion ist nicht freigegeben."
-                if locale == "de"
-                else "This action is not permitted."
-            )
-            await guest.locator("#close").click()
+            await expect(guest.locator("dialog")).to_be_hidden()
+            await expect(guest.locator("#status")).to_be_empty()
+            clicked = await frame.locator("demo-test").get_attribute("data-clicked")
+            assert clicked == ("true" if locale == "de" else None)
             return frame
 
         frame = await sign_in("de")
@@ -254,6 +253,8 @@ async def main():
         await page.get_by_text("Share selected tab configurations", exact=False).click()
         await page.locator("select").select_option("none")
         await page.get_by_text("Clickable entities", exact=False).click()
+        await page.get_by_text("Allow switching", exact=False).click()
+        await page.get_by_text("Select all", exact=True).click()
         await check_save_position(page)
         await page.locator("[type=submit]").click()
         await expect(page.locator(".save-action")).to_have_count(0)
@@ -266,7 +267,19 @@ async def main():
             == "en"
         )
         await frame.locator("hui-tile-card").click()
+        await frame.locator("hui-tile-card").tap()
+        await frame.locator("demo-test").tap()
+        assert await frame.locator("demo-test").get_attribute("data-clicked") is None
+        service.source.called = None
+        await frame.get_by_role("switch").first.press("Space")
+        await frame.locator("hui-entities-card span.switch").first.click()
+        await expect(frame.get_by_role("switch").first).to_be_checked()
         await guest.wait_for_timeout(600)
+        assert service.source.called is None
+        await expect(guest.locator("dialog")).to_be_hidden()
+        await guest.locator("#options").click()
+        await expect(guest.locator("dialog")).to_be_visible()
+        await guest.locator("#close").click()
         await expect(frame.get_by_role("dialog")).to_have_count(0)
         await page.get_by_text("Disable", exact=True).click()
         await expect(guest.locator("#login")).to_be_visible(timeout=14000)

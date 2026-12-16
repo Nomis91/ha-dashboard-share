@@ -215,7 +215,7 @@ def app(service, admin=False):
               const {conn}=await window.hassConnection;
               const attempt=()=>conn.sendMessagePromise({type:"call_service",
                 domain:"light",service:"turn_on",target:{entity_id:"light.unshared"}});
-              this.onclick=attempt;
+              this.onclick=()=>{this.dataset.clicked="true";return attempt()};
               await attempt();
               this.dataset.checked="true";
             }

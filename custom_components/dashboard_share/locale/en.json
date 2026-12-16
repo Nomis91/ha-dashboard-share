@@ -69,7 +69,6 @@
     "access": "Guest access",
     "sign_in": "Sign in",
     "sign_out": "Sign out",
-    "action_denied": "This action is not permitted.",
     "unsupported": "This card requires an additional API.",
     "denied": "Access denied.",
     "disconnected": "Connection lost.",

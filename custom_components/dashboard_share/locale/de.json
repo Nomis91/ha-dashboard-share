@@ -69,7 +69,6 @@
     "access": "Gastzugang",
     "sign_in": "Anmelden",
     "sign_out": "Abmelden",
-    "action_denied": "Diese Aktion ist nicht freigegeben.",
     "unsupported": "Diese Karte benötigt eine zusätzliche Schnittstelle.",
     "denied": "Zugriff verweigert.",
     "disconnected": "Verbindung unterbrochen.",

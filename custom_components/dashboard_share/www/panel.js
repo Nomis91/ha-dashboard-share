@@ -13,13 +13,18 @@ window.frontendVersion = initial.version;
 let states = initial.states;
 const listeners = new Set();
 const empty = () => {};
-// Cards can call services during setup. Only display denials following input
-// inside this dashboard. This timestamp never grants service permissions.
-let lastGuestInput = -Infinity;
-for (const type of ["click","keydown","pointerup","change"]) {
-  window.addEventListener(type, ev=>{
-    if (ev.isTrusted) lastGuestInput=performance.now();
-  },true);
+// Stop input before a read-only card or badge handles it. Leave scrolling,
+// dashboard tabs and the guest menu available. Permissions are enforced by Core.
+if (!initial.details && !initial.control) {
+  function blockCardInput(ev) {
+    if (ev.type.startsWith("key") && !["Enter"," ","Spacebar","ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Home","End"].includes(ev.key)) return;
+    if (!ev.composedPath().some(el=>el.matches?.("hui-card,hui-badge,ha-card,hui-state-badge-element,hui-state-label-element"))) return;
+    ev.stopImmediatePropagation();
+    if (ev.cancelable && !ev.type.startsWith("touch")) ev.preventDefault();
+  }
+  for (const type of ["pointerdown","pointerup","mousedown","mouseup","touchstart","touchend","click","dblclick","auxclick","contextmenu","keydown","keyup","action"]) {
+    window.addEventListener(type,blockCardInput,{capture:true,passive:type.startsWith("touch")});
+  }
 }
 const panel = {
   component_name:"lovelace", url_path:path, title:initial.title, icon:"mdi:view-dashboard",
@@ -144,7 +149,6 @@ const conn = {
         let id = target.entity_id ?? args.entity_id;
         if (Array.isArray(id) && id.length===1) id = id[0];
         if (Object.keys(target).some(k=>k!=="entity_id") || !Object.hasOwn(states,id) || !initial.control) {
-          if (performance.now()-lastGuestInput < 1000) report("control");
           return;
         }
         delete args.entity_id;
@@ -169,7 +173,7 @@ subscribe(next=>{
   }
 });
 function guard(ev) {
-  const id = ev.detail?.entityId;
+  const id = ev.detail?.entityId ?? ev.detail?.dialogParams?.entityId;
   if (!initial.details || (id && !Object.hasOwn(states,id))) {
     ev.stopImmediatePropagation();
     ev.preventDefault();

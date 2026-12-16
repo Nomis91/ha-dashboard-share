@@ -8,7 +8,7 @@
 
 ## Deutsch
 
-**Version 0.5.2** · [Sicherheit und offene Meldungen](SECURITY.md#deutsch) · [Neue Sprachen und Funktionen](CONTRIBUTING.md#deutsch)
+**Version 0.5.3** · [Sicherheit und offene Meldungen](SECURITY.md#deutsch) · [Neue Sprachen und Funktionen](CONTRIBUTING.md#deutsch)
 
 Gib Gästen Zugriff auf einzelne Dashboards, ohne ein Home-Assistant-Konto für sie anzulegen. Zum Beispiel kann eine Ferienwohnung am Anreisetag ab 15 Uhr ein eigenes Dashboard mit Raumtemperatur und Lichtsteuerung anbieten.
 
@@ -46,6 +46,8 @@ Alle Karten in den freigegebenen Tabs eines Dashboards teilen dieselben zugelass
 Bei Tab-Auswahl sendet der Server nur die gewählten Ansichten und gemeinsame Einstellungen. Diese können weiterhin Links, Namen und Entitäts-IDs enthalten. Bei Freigabe des gesamten Dashboards erhalten Gäste die **vollständige Dashboard-Konfiguration** einschließlich ausgeblendeter Ansichten, Entitäts-IDs, Kartentexte, Links, Ressourcen und späterer Änderungen. Die Auswahl der Entitäten begrenzt die Live-Daten und Bedienrechte. Hinterlege keine Geheimnisse in den freigegebenen Dashboards. Verwende nur vertrauenswürdige Ressourcen. Eine Karte kann eigenen JavaScript-Code ausführen und eigene Dialoge öffnen.
 
 ### Gastzugang verwalten
+
+Für eine reine Messwertanzeige deaktiviere die Optionen für Details, Steuerung und Verlauf. Sind Details und Steuerung ausgeschaltet, reagieren Karten und Badges nicht auf Eingaben. Die Dashboard-Tabs und das Gastmenü bleiben bedienbar.
 
 Unter **Links zur Gastanmeldung** siehst du die aktuelle Adresse, lokale Adressen, die externe HTTPS-Adresse, aktive Home-Assistant-Cloud-Adressen und erkannte Domains der laufenden Apps Cloudflared und NGINX Home Assistant SSL proxy. Die Liste aktualisiert sich beim Öffnen, bei Rückkehr zum Browser-Tab und jede Minute. Jede Adresse erscheint einmal. Bei Cloudflared werden zusätzliche Hosts nur mit eindeutigem Ziel Home Assistant übernommen. Domains, die nur beim Anbieter hinterlegt sind, etwa bei einem per Token verwalteten Tunnel, kannst du über **Eigene Remote-URL hinzufügen** ergänzen. Trage nur die HTTPS-Basisadresse deiner Instanz ein, zum Beispiel `https://ha.example.org`. Dashboard Share ergänzt `/api/dashboard_share/guest`. Kopiere den passenden Link und teste ihn über Mobilfunk. Eine Anmeldung bei Cloudflare Access kann zusätzlich erforderlich sein.
 
@@ -88,7 +90,7 @@ Verwende HTTPS oder einen vertrauenswürdigen VPN-Zugang, ein separates Browserp
 
 ## English
 
-**Version 0.5.2** · [Security and open advisories](SECURITY.md#english) · [Adding languages and features](CONTRIBUTING.md#english)
+**Version 0.5.3** · [Security and open advisories](SECURITY.md#english) · [Adding languages and features](CONTRIBUTING.md#english)
 
 Give guests access to selected dashboards without creating Home Assistant accounts for them. For example, a holiday rental can offer guests a dashboard with room temperature and lighting controls starting at 3 pm on arrival day.
 
@@ -126,6 +128,8 @@ All cards across shared tabs on one dashboard have access to the same approved l
 With tab selection, the server sends only selected views and shared dashboard settings. These can still contain links, names and entity IDs. Sharing the entire dashboard sends the **complete dashboard configuration**, including hidden views, entity IDs, card text, links, resources and future changes. Entity selection limits live data and control permissions. Keep secrets out of shared configurations. Only use trusted resources. Cards can run their own JavaScript and open their own dialogs.
 
 ### Manage guest access
+
+For a display-only dashboard, disable details, controls and history. With both details and controls disabled, cards and badges ignore input. Dashboard tabs and the guest menu remain available.
 
 **Guest sign-in links** shows the current address, local addresses, external HTTPS URL, active Home Assistant Cloud addresses and domains detected from running Cloudflared and NGINX Home Assistant SSL proxy apps. The list refreshes on opening, on returning to the browser tab and every minute. Each address appears once. Additional Cloudflared hosts must explicitly target Home Assistant. For domains known only to your provider, such as a token-managed tunnel, choose **Add a custom remote URL**. Enter only the HTTPS origin of your own instance, such as `https://ha.example.org`. Dashboard Share appends `/api/dashboard_share/guest`. Copy the appropriate link and test it over mobile data. Cloudflare Access may require a separate sign-in.
 
