@@ -22,6 +22,9 @@ async def check_routes(hass, password):
         async with client.get(base + "/languages.json") as response:
             assert response.status == 200, response.status
             assert (await response.json())["en"]["ui"]["access"] == "Guest access"
+        async with client.get(base + "/icon.png") as response:
+            assert response.status == 200 and response.content_type == "image/png"
+            assert (await response.read()).startswith(b"\x89PNG\r\n\x1a\n")
         async with client.get(base + "/guest") as response:
             assert response.status == 200, response.status
             assert "Dashboard Share" in await response.text()

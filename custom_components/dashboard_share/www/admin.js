@@ -41,7 +41,7 @@ class ShareAdmin extends HTMLElement {
     this.root.innerHTML = `
       <link rel="stylesheet" href="/api/dashboard_share/style.css">
       <div class="page">
-        <header><ha-menu-button></ha-menu-button><strong>Dashboard Share</strong></header>
+        <header><ha-menu-button></ha-menu-button><img src="/api/dashboard_share/icon.png" alt="" width="36" height="36"><strong>Dashboard Share</strong></header>
         <main><div id="notice" role="status"></div><section id="content"></section></main>
       </div>`;
     this.content = this.root.querySelector("#content");

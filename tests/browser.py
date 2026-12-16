@@ -61,6 +61,9 @@ async def main():
         await page.goto(str(server.make_url("/")))
         await expect(page.get_by_text("Deine erste Freigabe")).to_be_visible()
         await expect(page.locator("a")).to_have_count(0)
+        await expect(page.locator("header img")).to_have_js_property(
+            "naturalWidth", 256
+        )
         await page.set_viewport_size({"width": 375, "height": 810})
         await page.get_by_role("button", name="Neue Freigabe").click()
         assert await page.locator(".page").evaluate(
@@ -101,6 +104,9 @@ async def main():
             await expect(guest.locator("h1")).to_have_text(
                 "Guest access" if want == "en" else "Gastzugang"
             )
+        await expect(guest.locator("header img")).to_have_js_property(
+            "naturalWidth", 256
+        )
         await guest.locator("#lang").select_option("de")
         await expect(guest.locator("#login button")).to_have_text("Anmelden")
 

@@ -3,12 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" type="image/png" href="/api/dashboard_share/icon.png">
   <title>Dashboard Share</title>
   <link rel="stylesheet" href="/api/dashboard_share/style.css">
   <script type="module" src="/api/dashboard_share/guest.js"></script>
 </head>
 <body>
-  <header><strong>Dashboard Share</strong><select id="lang" aria-label="Language"></select></header>
+  <header><img src="/api/dashboard_share/icon.png" alt="" width="36" height="36"><strong>Dashboard Share</strong><select id="lang" aria-label="Language"></select></header>
   <main>
     <div id="notice" role="status"></div>
     <form class="card login" id="login" method="post">
@@ -21,7 +22,7 @@
   <section id="dashboard" hidden>
     <div id="mount"></div>
     <button id="options" class="secondary" aria-label="Dashboard Share">☰</button>
-    <dialog><div class="bar"><strong>Dashboard Share</strong><button id="close" class="secondary">×</button></div>
+    <dialog><div class="bar"><img src="/api/dashboard_share/icon.png" alt="" width="36" height="36"><strong>Dashboard Share</strong><button id="close" class="secondary">×</button></div>
       <nav class="actions"></nav>
       <div id="tools"></div>
       <p id="status" role="status"></p>

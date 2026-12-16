@@ -29,6 +29,7 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 PANEL = "dashboard-share"
 FILES = {
     "guest": "text/html",
+    "icon.png": "image/png",
     "guest.js": "text/javascript",
     "admin.js": "text/javascript",
     "style.css": "text/css",
@@ -208,6 +209,10 @@ class Asset(HomeAssistantView):
             self.headers["Content-Security-Policy"] = PANEL_CSP
 
     async def get(self, request):
+        if self.mime == "image/png":
+            return web.Response(
+                body=self.content, content_type=self.mime, headers=self.headers
+            )
         return web.Response(
             text=self.content, content_type=self.mime, headers=self.headers
         )
@@ -219,6 +224,11 @@ async def async_setup(hass, config):
     hass.http.register_view(AdminView(hass, catalogs))
     hass.http.register_view(GuestView(hass, catalogs))
     for name in FILES:
+        if name == "icon.png":
+            path = Path(__file__).parent / "brand" / name
+            content = await hass.async_add_executor_job(path.read_bytes)
+            hass.http.register_view(Asset(name, content))
+            continue
         if name == "languages.json":
             hass.http.register_view(
                 Asset(name, encode_response(public_catalogs(catalogs)))
@@ -253,7 +263,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ShareEntry) -> bool:
         webcomponent_name="dashboard-share-admin",
         sidebar_title=translate(catalogs, hass.config.language, "ui", "shares"),
         sidebar_icon="mdi:account-key-outline",
-        module_url=f"{BASE}/admin.js?v=5",
+        module_url=f"{BASE}/admin.js?v=6",
         require_admin=True,
     )
     entry.runtime_data = Service(

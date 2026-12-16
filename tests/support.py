@@ -155,6 +155,10 @@ def app(service, admin=False):
             r["hass_user"] = SimpleNamespace(is_admin=admin)
         return await respond(r, service, catalogs, admin=is_admin)
 
+    async def icon(_):
+        return web.FileResponse(ROOT / "brand" / "icon.png", headers=HEADERS)
+
+    test.router.add_get(BASE + "/icon.png", icon)
     test.router.add_post(BASE + "/admin", request)
     test.router.add_post(BASE + "/session", request)
     for name in [
