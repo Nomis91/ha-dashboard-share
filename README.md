@@ -8,7 +8,7 @@
 
 ## Deutsch
 
-**Version 0.4.5** · [Sicherheit und offene Meldungen](SECURITY.md#deutsch) · [Neue Sprachen und Funktionen](CONTRIBUTING.md#deutsch)
+**Version 0.5.0** · [Sicherheit und offene Meldungen](SECURITY.md#deutsch) · [Neue Sprachen und Funktionen](CONTRIBUTING.md#deutsch)
 
 Gib Gästen Zugriff auf einzelne Dashboards, ohne ein Home-Assistant-Konto für sie anzulegen. Zum Beispiel kann eine Ferienwohnung am Anreisetag ab 15 Uhr ein eigenes Dashboard mit Raumtemperatur und Lichtsteuerung anbieten.
 
@@ -47,7 +47,11 @@ Bei Tab-Auswahl sendet der Server nur die gewählten Ansichten und gemeinsame Ei
 
 ### Gastzugang verwalten
 
-Alle Gäste nutzen denselben Link `/api/dashboard_share/guest`. Das Konto bestimmt die Rechte. Über **☰** unten rechts wechseln Gäste das Dashboard oder melden sich ab. Unter **Dashboard Share → Bearbeiten** kannst du weitere Dashboards zum Konto hinzufügen. **Sperren** beendet aktive Sitzungen sofort. Zum Entsperren wähle **Bearbeiten → Konto aktiviert → Speichern**.
+Unter **Links zur Gastanmeldung** findest du das Heimnetz, die aktuelle Adresse, die externe HTTPS-Adresse aus Home Assistant und bei aktiviertem Fernzugriff Home Assistant Cloud. Doppelte Adressen erscheinen nur einmal. Nutze **Cloudflare oder weitere Adresse hinzufügen**, wenn dein Tunnel oder Reverse Proxy eine eigene Domain verwendet. Trage nur die HTTPS-Basisadresse deiner Instanz ein, zum Beispiel `https://ha.example.org`. Dashboard Share ergänzt `/api/dashboard_share/guest`. Kopiere den passenden Link und teste ihn über Mobilfunk. Eine Anmeldung bei Cloudflare Access kann zusätzlich erforderlich sein.
+
+Die Linkliste ist nur für Administratoren sichtbar. Hinzufügen und Entfernen ändern weder den Fernzugriff noch die Berechtigungen.
+
+Über **☰** unten rechts wechseln Gäste das Dashboard oder melden sich ab. Unter **Dashboard Share → Bearbeiten** kannst du weitere Dashboards zum Konto hinzufügen. **Sperren** beendet aktive Sitzungen sofort. Zum Entsperren wähle **Bearbeiten → Konto aktiviert → Speichern**.
 
 **Update von 0.1.0**
 
@@ -84,7 +88,7 @@ Verwende HTTPS oder einen vertrauenswürdigen VPN-Zugang, ein separates Browserp
 
 ## English
 
-**Version 0.4.5** · [Security and open advisories](SECURITY.md#english) · [Adding languages and features](CONTRIBUTING.md#english)
+**Version 0.5.0** · [Security and open advisories](SECURITY.md#english) · [Adding languages and features](CONTRIBUTING.md#english)
 
 Give guests access to selected dashboards without creating Home Assistant accounts for them. For example, a holiday rental can offer guests a dashboard with room temperature and lighting controls starting at 3 pm on arrival day.
 
@@ -123,7 +127,11 @@ With tab selection, the server sends only selected views and shared dashboard se
 
 ### Manage guest access
 
-All guests use the same link at `/api/dashboard_share/guest`. Their account determines permissions. Guests can switch dashboards or sign out using **☰** at the bottom right. Use **Dashboard Share → Edit** to add dashboards to an existing account. **Disable** ends active sessions immediately. To restore access, choose **Edit → Account enabled → Save**.
+**Guest sign-in links** shows the local network, current address, configured external HTTPS URL and Home Assistant Cloud when remote access is enabled. Duplicate addresses appear once. Select **Add Cloudflare or another URL** for a separate tunnel or reverse proxy. Enter only the HTTPS origin of your own instance, such as `https://ha.example.org`. Dashboard Share appends `/api/dashboard_share/guest`. Copy the appropriate link and test it over mobile data. Cloudflare Access may require a separate sign-in.
+
+Only administrators see the link list. Adding or removing URLs does not change remote access or guest permissions.
+
+Guests can switch dashboards or sign out using **☰** at the bottom right. Use **Dashboard Share → Edit** to add dashboards to an existing account. **Disable** ends active sessions immediately. To restore access, choose **Edit → Account enabled → Save**.
 
 **Upgrading from 0.1.0**
 

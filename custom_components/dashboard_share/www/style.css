@@ -43,6 +43,12 @@ header strong {flex:1}
 .actions,.bar {margin:14px 0}
 :host .page {scroll-padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))}
 :host form {padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))}
+.guest-url {border-top:1px solid var(--stroke);padding-top:12px}
+.guest-url>div:first-child {min-width:0;flex:1 1 270px}
+.guest-url a {display:block;margin-top:5px;user-select:all}
+.guest-url .actions {margin:0}
+.guest-links summary {cursor:pointer;color:var(--accent);font-weight:500;padding-block:10px}
+.guest-links .link-editor {padding-bottom:0}
 .save-action {
   position:fixed;
   right:calc(16px + env(safe-area-inset-right,0px));

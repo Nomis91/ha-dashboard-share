@@ -14,6 +14,7 @@ from homeassistant.const import __version__
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.network import NoURLAvailableError, get_url
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
@@ -43,10 +44,38 @@ FILES = {
 class Lovelace:
     """Isolate version-dependent Core interfaces here."""
 
-    def __init__(self, hass, catalogs):
+    def __init__(self, hass, catalogs, entry):
+        self.entry = entry
         self.hass = hass
         self.catalogs = catalogs
         self.state = hass.states.get
+
+    def automatic_origins(self):
+        try:
+            yield "local", get_url(self.hass, allow_external=False, allow_cloud=False)
+        except NoURLAvailableError:
+            pass
+        if "cloud" in self.hass.config.components:
+            from homeassistant.components import cloud
+
+            try:
+                if hasattr(cloud, "async_remote_ui_urls"):
+                    for url in cloud.async_remote_ui_urls(self.hass):
+                        yield "cloud", url
+                else:
+                    yield "cloud", cloud.async_remote_ui_url(self.hass)
+            except cloud.CloudNotAvailable:
+                pass
+        if self.hass.config.external_url:
+            yield "external", self.hass.config.external_url
+
+    def custom_origins(self):
+        return self.entry.options.get("guest_origins", [])
+
+    def set_custom_origins(self, origins):
+        self.hass.config_entries.async_update_entry(
+            self.entry, options={**self.entry.options, "guest_origins": origins}
+        )
 
     async def native(self, key):
         hass = self.hass
@@ -263,11 +292,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ShareEntry) -> bool:
         webcomponent_name="dashboard-share-admin",
         sidebar_title="Dashboard Share",
         sidebar_icon="mdi:account-key-outline",
-        module_url=f"{BASE}/admin.js?v=8",
+        module_url=f"{BASE}/admin.js?v=9",
         require_admin=True,
     )
     entry.runtime_data = Service(
-        Lovelace(hass, catalogs),
+        Lovelace(hass, catalogs, entry),
         store,
         accounts,
         dt_util.now,

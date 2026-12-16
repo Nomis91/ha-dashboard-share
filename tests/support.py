@@ -75,6 +75,19 @@ class Source:
             ]
         }
 
+    def automatic_origins(self):
+        return [
+            ("local", "http://192.168.1.2:8123"),
+            ("cloud", "https://demo.ui.nabu.casa"),
+            ("external", "https://home.example.org"),
+        ]
+
+    def custom_origins(self):
+        return getattr(self, "origins", [])
+
+    def set_custom_origins(self, origins):
+        self.origins = origins
+
     async def native(self, key):
         return {
             "app": "/frontend_latest/"

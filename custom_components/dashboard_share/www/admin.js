@@ -105,20 +105,9 @@ class ShareAdmin extends HTMLElement {
     }
     this.content.innerHTML = `
       <div class="bar"><h1>${t("shares")}</h1></div>
-      <div class="card bar"><div><b>${t("guest_link")}</b><p class="muted">${t("link_help")}</p><a target="_blank" rel="noopener noreferrer"></a></div></div>
+      <section class="card guest-links"><h2>${t("guest_link")}</h2><p class="muted">${t("link_help")}</p></section>
       <h2>${t("accounts")}</h2>`;
-    const link = this.content.querySelector("a");
-    this.content.querySelector("b").prepend(icon("link-variant"));
-    link.href = base + "/guest";
-    link.textContent = link.href;
-    link.parentElement.parentElement.append(btn(t("copy"), async () => {
-      try {
-        await navigator.clipboard.writeText(link.href);
-        this.notice.textContent = t("copied");
-      } catch {
-        this.notice.textContent = t("manual_copy");
-      }
-    }, "secondary", "content-copy"));
+    this.guestLinks(this.content.querySelector(".guest-links"),result.origins || []);
     this.content.querySelector(".bar").append(add);
     for (const user of result.users) {
       const row = node("article","","card");
@@ -149,6 +138,76 @@ class ShareAdmin extends HTMLElement {
       row.append(actions);
       this.content.append(row);
     }
+  }
+  guestLinks(section, origins) {
+    const {t}=this.labels;
+    const names={local:t("local_link"),external:t("external_link"),cloud:"Home Assistant Cloud",
+      custom:t("custom_link"),current:t("current_link")};
+    const icons={local:"home-outline",cloud:"cloud-outline",external:"web",custom:"link-variant",current:"web"};
+    section.querySelector("h2").prepend(icon("link-variant"));
+    const seen=new Set();
+    for (const {kind,origin,custom} of [...origins,{kind:"current",origin:location.origin}]) {
+      let url;
+      try { url = new URL(origin); } catch { continue; }
+      if (!["https:","http:"].includes(url.protocol) || url.origin!==origin || seen.has(origin)) continue;
+      seen.add(origin);
+      const row=node("div","","guest-url bar");
+      const info=node("div","");
+      const title=node("b",names[kind]);
+      title.prepend(icon(icons[kind]));
+      const link=node("a","");
+      link.target="_blank";
+      link.rel="noopener noreferrer";
+      link.href=new URL(base+"/guest",url).href;
+      link.textContent=link.href;
+      info.append(title,link);
+      const actions=node("div","","actions");
+      const copy=btn(t("copy"), async ()=>{
+        try {
+          await navigator.clipboard.writeText(link.href);
+          this.notice.textContent=t("copied");
+        } catch {
+          const range=document.createRange();
+          range.selectNodeContents(link);
+          const selection=window.getSelection();
+          selection.removeAllRanges();
+          selection.addRange(range);
+          this.notice.textContent=t("manual_copy");
+        }
+        this.notice.scrollIntoView({block:"nearest"});
+      },"secondary","content-copy");
+      copy.setAttribute("aria-label",t("copy")+" · "+names[kind]+" · "+url.host);
+      actions.append(copy);
+      if (kind==="custom" || custom) {
+        actions.append(btn(t("remove_link"),async()=>{
+          if (confirm(t("confirm_remove_link",{origin})) && await this.api({op:"remove_origin",origin}))
+            await this.list(t("link_removed"));
+        },"danger","link-off"));
+      }
+      row.append(info,actions);
+      section.append(row);
+    }
+    const details=node("details","");
+    const form=node("form","","link-editor");
+    const label=node("label",t("external_address"));
+    const field=document.createElement("input");
+    field.type="url";
+    field.required=true;
+    field.autocomplete="off";
+    field.placeholder="https://ha.example.org";
+    field.maxLength=512;
+    label.append(field);
+    const add=node("button",t("add_link"),"primary");
+    add.type="submit";
+    form.append(label,node("p",t("external_help"),"muted"),add);
+    form.onsubmit=async ev=>{
+      ev.preventDefault();
+      add.disabled=true;
+      if (await this.api({op:"add_origin",origin:field.value.trim()})) await this.list(t("link_added"));
+      add.disabled=false;
+    };
+    details.append(node("summary",t("more_links")),form);
+    section.append(details);
   }
   form(user) {
     const {t,days,modes}=this.labels;

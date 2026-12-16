@@ -125,6 +125,58 @@ class AccessTests(unittest.IsolatedAsyncioTestCase):
         await self.s.admin(data)
         self.assertNotIn("tabs", self.s.accounts["gast"]["grants"]["house"])
 
+    async def test_guest_origins_are_admin_only(self):
+        await self.setup_guest()
+        original = self.s.source.automatic_origins()
+        self.s.source.automatic_origins = lambda: (
+            original
+            + [
+                ("external", "https://DEMO.ui.nabu.casa:443/"),
+                ("external", "http://insecure.example.org"),
+            ]
+        )
+        rows = (await self.s.admin({"op": "list"}))["origins"]
+        self.assertEqual([x["kind"] for x in rows], ["local", "cloud", "external"])
+        await self.s.admin(
+            {"op": "add_origin", "origin": "https://TUNNEL.example.org:443/"}
+        )
+        address = "https://tunnel.example.org"
+        self.assertEqual(self.s.source.custom_origins(), [address])
+        with self.assertRaises(Denied):
+            await self.s.admin({"op": "add_origin", "origin": address})
+        for op in ("list", "open", "update"):
+            result = await self.call(op)
+            self.assertNotIn("origins", result)
+            self.assertNotIn(address, str(result))
+        with self.assertRaises(Denied):
+            await self.call("remove_origin", origin=address)
+        self.assertEqual(self.s.source.custom_origins(), [address])
+        await self.s.admin({"op": "remove_origin", "origin": address})
+        self.assertEqual(self.s.source.custom_origins(), [])
+        self.assertIn("house", (await self.call("list"))["boards"])
+
+    async def test_origin_validation(self):
+        for value in (
+            None,
+            [],
+            "",
+            "http://external.example.org",
+            "javascript:alert(1)",
+            "https://user:password@example.org",
+            "https://example.org/path",
+            "https://example.org?token=secret",
+            "https://example.org/#secret",
+            "https://example.org:65536",
+            "https://[::1",
+            "https://bad host",
+            "https://example.org\\@evil.example",
+            "https://127.1",
+        ):
+            with self.subTest(value=value), self.assertRaises(Denied):
+                await self.s.admin({"op": "add_origin", "origin": value})
+        await self.s.admin({"op": "add_origin", "origin": "https://[::1]:9443"})
+        self.assertEqual(self.s.source.custom_origins(), ["https://[::1]:9443"])
+
     async def test_password_and_read_only(self):
         await self.setup_guest()
         self.assertNotIn(PASSWORD, str(self.s.store.data))

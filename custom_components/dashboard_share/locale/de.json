@@ -11,11 +11,11 @@
     "failed": "Anfrage fehlgeschlagen.",
     "retry": "Erneut versuchen",
     "shares": "Freigaben",
-    "guest_link": "Gastanmeldung",
+    "guest_link": "Links zur Gastanmeldung",
     "accounts": "Gastkonten",
     "copy": "Link kopieren",
     "copied": "Gastlink kopiert.",
-    "manual_copy": "Bitte den Link manuell kopieren.",
+    "manual_copy": "Link markiert. Bitte über das Kontextmenü oder mit Strg+C kopieren.",
     "add_account": "Neue Freigabe",
     "empty": "Deine erste Freigabe",
     "enabled": "Aktiviert",
@@ -81,7 +81,7 @@
     "confirm_delete": "Gastkonto {username} und seine Freigaben löschen?",
     "timezone": "Zeitzone: {zone}. Bei einem Zeitraum über Mitternacht zählt der Starttag.",
     "intro": "Erstelle ein Gastkonto für ein Dashboard oder einzelne Tabs. Du legst fest, wann der Gast zugreifen darf und welche Geräte er bedienen kann.",
-    "link_help": "Alle Gäste verwenden denselben Link. Das Gastkonto bestimmt den Zugriff.",
+    "link_help": "Im Heimnetz funktioniert der lokale Link. Für unterwegs wähle eine erreichbare externe Adresse. Das Gastkonto bestimmt die Rechte.",
     "account_step": "Gastkonto",
     "account_help": "Verwende ein eigenes Kennwort mit mindestens 12 Zeichen. Gäste brauchen kein Home-Assistant-Konto.",
     "time_help": "Lass beide Uhrzeiten für ganztägigen Zugriff leer. Ohne Enddatum bleibt die Freigabe gültig, bis du sie sperrst oder löschst.",
@@ -104,7 +104,19 @@
     "fp2_help": "Ohne diese Freigabe ersetzt ein Schloss die FP2-Karten. Mit Freigabe können sie alle ausgewählten Werte dieses Dashboards lesen, auch aus anderen Tabs. Prüfe Grundriss, Räume und Geräteeinstellungen.",
     "fp2_enabled": "FP2 freigegeben",
     "all_tabs": "Gesamtes Dashboard einschließlich versteckter und zukünftiger Tabs freigeben",
-    "shared_tabs": "Nur diese Tabs werden freigegeben: {names}"
+    "shared_tabs": "Nur diese Tabs werden freigegeben: {names}",
+    "local_link": "Heimnetz",
+    "current_link": "Aktuelle Adresse",
+    "external_link": "Externe Home-Assistant-Adresse",
+    "custom_link": "Eigene externe Adresse",
+    "more_links": "Cloudflare oder weitere Adresse hinzufügen",
+    "external_address": "Externe HTTPS-Adresse",
+    "external_help": "Nur die Basisadresse deiner eigenen Instanz eingeben. Ein Link richtet keinen Fernzugriff ein. Prüfe ihn außerhalb des Heimnetzes. Zusätzliche Anmeldungen beim Anbieter bleiben erforderlich.",
+    "remove_link": "Entfernen",
+    "add_link": "Adresse hinzufügen",
+    "confirm_remove_link": "{origin} aus der Liste entfernen? Bestehende Links bleiben erreichbar, solange der externe Zugang aktiv ist.",
+    "link_added": "Adresse hinzugefügt.",
+    "link_removed": "Adresse aus der Liste entfernt."
   },
   "errors": {
     "board_missing": "Dashboard ist nicht mehr verfügbar.",
@@ -137,6 +149,9 @@
     "admin_required": "Administratorrechte erforderlich.",
     "inactive": "Integration ist deaktiviert.",
     "invalid_json": "Ungültige JSON-Daten.",
-    "invalid_tabs": "Tab-Auswahl ungültig. Bitte die Freigabe prüfen."
+    "invalid_tabs": "Tab-Auswahl ungültig. Bitte die Freigabe prüfen.",
+    "invalid_origin": "Gib eine gültige HTTPS-Adresse ohne Pfad, Zugangsdaten oder Parameter ein.",
+    "duplicate_origin": "Diese Adresse ist bereits vorhanden.",
+    "origin_limit": "Du kannst bis zu zehn eigene Adressen speichern."
   }
 }

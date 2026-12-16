@@ -5,7 +5,7 @@ import hmac
 import json
 import secrets
 
-from . import boards, native
+from . import boards, links, native
 from .access import Sessions, check, password_hash, string, validate_rules
 
 
@@ -42,10 +42,13 @@ class Service:
         op = data.get("op")
         async with self.lock:
             check(self.running, status=503)
+            if op in ("add_origin", "remove_origin"):
+                return links.change_origin(self.source, data)
             catalog = self.source.catalog()
             if op == "list":
                 return {
                     "boards": catalog,
+                    "origins": links.list_origins(self.source),
                     "zone": str(self.now().tzinfo),
                     "users": [
                         {k: v for k, v in a.items() if k != "password"}

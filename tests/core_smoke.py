@@ -128,6 +128,9 @@ async def run(folder):
                 },
             }
         )
+        await service.admin(
+            {"op": "add_origin", "origin": "https://tunnel.example.org"}
+        )
         await check_routes(hass, password)
         login = await service.guest(
             {"op": "login", "username": "gast", "password": password}, "", "localhost"
@@ -163,6 +166,10 @@ async def run(folder):
         ] == "Zimmer"
         assert await hass.config_entries.async_reload(entry.entry_id)
         assert "gast" in entry.runtime_data.accounts
+        saved = await entry.runtime_data.admin({"op": "list"})
+        assert {"origin": "https://tunnel.example.org", "kind": "custom"} in saved[
+            "origins"
+        ]
         assert not entry.runtime_data.sessions.tokens
         await hass.config_entries.async_remove(entry.entry_id)
         assert not hass.config_entries.async_loaded_entries("dashboard_share")

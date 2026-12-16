@@ -11,11 +11,11 @@
     "failed": "Request failed.",
     "retry": "Try again",
     "shares": "Shares",
-    "guest_link": "Guest sign-in",
+    "guest_link": "Guest sign-in links",
     "accounts": "Guest accounts",
     "copy": "Copy link",
     "copied": "Guest link copied.",
-    "manual_copy": "Please copy the link manually.",
+    "manual_copy": "Link selected. Copy it using the context menu or Ctrl+C.",
     "add_account": "New share",
     "empty": "Your first share",
     "enabled": "Enabled",
@@ -81,7 +81,7 @@
     "confirm_delete": "Delete account {username} and its shares?",
     "timezone": "Time zone: {zone}. Overnight access follows the starting weekday.",
     "intro": "Create a guest account for a dashboard or selected tabs. Choose when your guest has access and which devices they can control.",
-    "link_help": "Everyone uses the same link. Each guest account determines access.",
+    "link_help": "Use the local link on your home network. For remote access, choose a reachable external address. The guest account determines permissions.",
     "account_step": "Guest account",
     "account_help": "Use a separate password with at least 12 characters. Guests do not need a Home Assistant account.",
     "time_help": "Leave both times blank for all-day access. Without an end date, access continues until you disable or delete the account.",
@@ -104,7 +104,19 @@
     "fp2_help": "A lock replaces FP2 cards unless enabled. Enabled cards can read all approved values on this dashboard, including those from other tabs. Review floor plans, rooms and device settings.",
     "fp2_enabled": "FP2 shared",
     "all_tabs": "Share entire dashboard including hidden and future tabs",
-    "shared_tabs": "Only these tabs will be shared: {names}"
+    "shared_tabs": "Only these tabs will be shared: {names}",
+    "local_link": "Local network",
+    "current_link": "Current address",
+    "external_link": "External Home Assistant URL",
+    "custom_link": "Custom external URL",
+    "more_links": "Add Cloudflare or another URL",
+    "external_address": "External HTTPS URL",
+    "external_help": "Enter only the base URL of your own instance. Adding a link does not enable remote access. Test it outside your home network. Provider sign-in may still be required.",
+    "remove_link": "Remove",
+    "add_link": "Add URL",
+    "confirm_remove_link": "Remove {origin} from the list? Existing links still work while remote access is enabled.",
+    "link_added": "URL added.",
+    "link_removed": "URL removed from the list."
   },
   "errors": {
     "board_missing": "Dashboard unavailable.",
@@ -137,6 +149,9 @@
     "admin_required": "Administrator access required.",
     "inactive": "Integration disabled.",
     "invalid_json": "Invalid JSON.",
-    "invalid_tabs": "Invalid tab selection. Please review the share."
+    "invalid_tabs": "Invalid tab selection. Please review the share.",
+    "invalid_origin": "Enter an HTTPS URL without a path, credentials or parameters.",
+    "duplicate_origin": "This URL is already listed.",
+    "origin_limit": "You can save up to ten custom URLs."
   }
 }

@@ -139,10 +139,35 @@ async def main():
         await page.locator("[type=submit]").click()
         await expect(page.locator(".save-action")).to_have_count(0)
         await expect(page.get_by_text("Sperren")).to_be_visible()
-        await expect(page.get_by_text("Link kopieren")).to_be_visible()
+        await expect(page.get_by_text("Link kopieren")).to_have_count(4)
         await expect(
             page.get_by_text("Freigabe gespeichert.", exact=False)
         ).to_be_visible()
+        await page.set_viewport_size({"width": 375, "height": 810})
+        await page.get_by_text("Cloudflare oder weitere Adresse hinzufügen").click()
+        await page.locator(".link-editor input").fill("https://tunnel.example.org/")
+        await page.get_by_text("Adresse hinzufügen", exact=True).click()
+        link = page.get_by_role(
+            "link", name="https://tunnel.example.org/api/dashboard_share/guest"
+        )
+        await expect(link).to_be_visible()
+        assert await page.locator(".page").evaluate(
+            "el=>el.scrollWidth <= el.clientWidth"
+        )
+        await page.reload()
+        await expect(link).to_be_visible()
+        await page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+        await page.get_by_role(
+            "button", name="Link kopieren · Eigene externe Adresse"
+        ).click()
+        assert (
+            await page.evaluate("navigator.clipboard.readText()")
+            == "https://tunnel.example.org/api/dashboard_share/guest"
+        )
+        page.once("dialog", lambda dialog: asyncio.create_task(dialog.accept()))
+        await page.get_by_role("button", name="Entfernen", exact=True).click()
+        await expect(link).to_have_count(0)
+        await page.set_viewport_size({"width": 1070, "height": 920})
         guest = await browser.new_page(viewport={"width": 375, "height": 810})
         guest.set_default_timeout(6000)
         guest.on("pageerror", lambda e: errors.append(str(e)))
