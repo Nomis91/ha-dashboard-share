@@ -2,6 +2,7 @@
   "domain": "dashboard_share",
   "name": "Dashboard Share",
   "after_dependencies": ["recorder"],
+  "categories": ["security_safety.locks_access"],
   "codeowners": ["@Nomis91"],
   "config_flow": true,
   "dependencies": ["frontend", "http", "lovelace", "panel_custom"],
