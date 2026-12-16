@@ -8,17 +8,17 @@
 
 ## Deutsch
 
-**Version 0.4.4** · [Sicherheit und offene Meldungen](SECURITY.md#deutsch) · [Neue Sprachen und Funktionen](CONTRIBUTING.md#deutsch)
+**Version 0.4.5** · [Sicherheit und offene Meldungen](SECURITY.md#deutsch) · [Neue Sprachen und Funktionen](CONTRIBUTING.md#deutsch)
 
 Gib Gästen Zugriff auf einzelne Dashboards, ohne ein Home-Assistant-Konto für sie anzulegen. Zum Beispiel kann eine Ferienwohnung am Anreisetag ab 15 Uhr ein eigenes Dashboard mit Raumtemperatur und Lichtsteuerung anbieten.
 
-**Schon eingerichtet?** Öffne als Administrator **Seitenleiste → Freigaben → Neue Freigabe**. Auf dem Dashboard selbst erscheint kein zusätzliches Symbol. Fehlt der Eintrag, öffne auf deiner Home-Assistant-Adresse den Pfad `/dashboard-share`. Prüfe deine Adminrechte und die ausgeblendeten Einträge der Seitenleiste. Je nach Systemsprache heißt der Eintrag **Shares**.
+**Schon eingerichtet?** Öffne als Administrator **Seitenleiste → Dashboard Share → Neue Freigabe**. Auf dem Dashboard selbst erscheint kein zusätzliches Symbol. Fehlt der Eintrag, öffne auf deiner Home-Assistant-Adresse den Pfad `/dashboard-share`. Prüfe deine Adminrechte und die ausgeblendeten Einträge der Seitenleiste.
 
 ### Installation
 
 1. Öffne [Dashboard Share im Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=Nomis91&repository=ha-dashboard-share&category=integration), bestätige bei Bedarf das Hinzufügen des Repositorys und installiere die Integration. Falls die Suche nichts findet, füge `https://github.com/Nomis91/ha-dashboard-share` als benutzerdefiniertes Repository der Kategorie **Integration** hinzu. Alternativ kopiere den Ordner `custom_components/dashboard_share` mit allen Unterordnern nach `/config/custom_components/dashboard_share`.
 2. Starte Home Assistant neu. Öffne **Einstellungen → Geräte & Dienste → Integration hinzufügen → Dashboard Share** und schließe die Einrichtung ab. Bei einem Update genügt nach dem Neustart ein Neuladen der Seite.
-3. Öffne **Freigaben** in der Seitenleiste. In Version 0.3.0 heißt die Schaltfläche noch **+ Gastkonto**.
+3. Öffne **Dashboard Share** in der Seitenleiste. In Version 0.3.0 heißt die Schaltfläche noch **+ Gastkonto**.
 
 ### Erste Freigabe anlegen
 
@@ -29,7 +29,7 @@ Gib Gästen Zugriff auf einzelne Dashboards, ohne ein Home-Assistant-Konto für 
 
 ### Nur einzelne Tabs teilen
 
-Unter **Freigaben → Bearbeiten → Dashboards und Rechte** kannst du zum Beispiel den Tab „Wohnzimmer“ freigeben und „Büro“ privat lassen.
+Unter **Dashboard Share → Bearbeiten → Dashboards und Rechte** kannst du zum Beispiel den Tab „Wohnzimmer“ freigeben und „Büro“ privat lassen.
 
 1. Markiere „Wohnzimmer“. Bei einer bestehenden Gesamtfreigabe entferne zuerst den Haken bei **Gesamtes Dashboard einschließlich versteckter und zukünftiger Tabs freigeben**. Prüfe vor dem Speichern die angezeigte Tab-Liste. Wähle benötigte Unteransichten ebenfalls aus.
 2. Bestätige die Freigabe der Tab-Konfiguration. Prüfe die gefilterte Entitätsliste und speichere. Teste auch Links zwischen Karten und Ansichten.
@@ -47,11 +47,11 @@ Bei Tab-Auswahl sendet der Server nur die gewählten Ansichten und gemeinsame Ei
 
 ### Gastzugang verwalten
 
-Alle Gäste nutzen denselben Link `/api/dashboard_share/guest`. Das Konto bestimmt die Rechte. Über **☰** unten rechts wechseln Gäste das Dashboard oder melden sich ab. Unter **Freigaben → Bearbeiten** kannst du weitere Dashboards zum Konto hinzufügen. **Sperren** beendet aktive Sitzungen sofort. Zum Entsperren wähle **Bearbeiten → Konto aktiviert → Speichern**.
+Alle Gäste nutzen denselben Link `/api/dashboard_share/guest`. Das Konto bestimmt die Rechte. Über **☰** unten rechts wechseln Gäste das Dashboard oder melden sich ab. Unter **Dashboard Share → Bearbeiten** kannst du weitere Dashboards zum Konto hinzufügen. **Sperren** beendet aktive Sitzungen sofort. Zum Entsperren wähle **Bearbeiten → Konto aktiviert → Speichern**.
 
 **Update von 0.1.0**
 
-Die alte Gastansicht entfällt. Alte Freigaben bleiben gesperrt, bis du das Konto unter **Freigaben → Bearbeiten** öffnest, die vollständige Freigabe pro Dashboard bestätigst und speicherst. Gastnamen und Reihenfolgen aus der früheren separaten Darstellung werden nicht übernommen.
+Die alte Gastansicht entfällt. Alte Freigaben bleiben gesperrt, bis du das Konto unter **Dashboard Share → Bearbeiten** öffnest, die vollständige Freigabe pro Dashboard bestätigst und speicherst. Gastnamen und Reihenfolgen aus der früheren separaten Darstellung werden nicht übernommen.
 
 Bei unbekannter Sprache oder fehlenden Texten verwendet Dashboard Share Englisch. Regionale Varianten wie `de-AT` verwenden die Basissprache, sofern es keinen eigenen Katalog gibt. Ohne Linkvorgabe verwendet die Gastanmeldung die Browsersprache. Mit `?lang=de` oder `?lang=en` kannst du die Sprache vorbelegen.
 
@@ -84,17 +84,17 @@ Verwende HTTPS oder einen vertrauenswürdigen VPN-Zugang, ein separates Browserp
 
 ## English
 
-**Version 0.4.4** · [Security and open advisories](SECURITY.md#english) · [Adding languages and features](CONTRIBUTING.md#english)
+**Version 0.4.5** · [Security and open advisories](SECURITY.md#english) · [Adding languages and features](CONTRIBUTING.md#english)
 
 Give guests access to selected dashboards without creating Home Assistant accounts for them. For example, a holiday rental can offer guests a dashboard with room temperature and lighting controls starting at 3 pm on arrival day.
 
-**Already set up?** As an administrator, open **Sidebar → Shares → New share**. There is no extra icon on the dashboard itself. If the entry is missing, open `/dashboard-share` on your Home Assistant host. Check your admin privileges and hidden sidebar items. Depending on the system language, the entry may be called **Freigaben**.
+**Already set up?** As an administrator, open **Sidebar → Dashboard Share → New share**. There is no extra icon on the dashboard itself. If the entry is missing, open `/dashboard-share` on your Home Assistant host. Check your admin privileges and hidden sidebar items.
 
 ### Installation
 
 1. Open [Dashboard Share in Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=Nomis91&repository=ha-dashboard-share&category=integration), confirm adding the repository if prompted and install the integration. If the search returns no results, add `https://github.com/Nomis91/ha-dashboard-share` as a custom repository in the **Integration** category. Alternatively, copy the entire `custom_components/dashboard_share` folder to `/config/custom_components/dashboard_share`.
 2. Restart Home Assistant. Open **Settings → Devices & services → Add integration → Dashboard Share** and complete setup. For an update, refresh the page after restarting.
-3. Open **Shares** in the sidebar. In version 0.3.0 the button is still called **+ Guest account**.
+3. Open **Dashboard Share** in the sidebar. In version 0.3.0 the button is still called **+ Guest account**.
 
 ### Create your first share
 
@@ -105,7 +105,7 @@ Give guests access to selected dashboards without creating Home Assistant accoun
 
 ### Share individual tabs
 
-Under **Shares → Edit → Dashboards and permissions**, you can share a Living room tab while keeping an Office tab private.
+Under **Dashboard Share → Edit → Dashboards and permissions**, you can share a Living room tab while keeping an Office tab private.
 
 1. Select Living room. For an existing whole-dashboard share, first clear **Share entire dashboard including hidden and future tabs**. Check the displayed tab list before saving. Include any required subviews explicitly.
 2. Confirm sharing the selected tab configurations. Review the filtered list of entities and save. Test links between cards and views.
@@ -123,11 +123,11 @@ With tab selection, the server sends only selected views and shared dashboard se
 
 ### Manage guest access
 
-All guests use the same link at `/api/dashboard_share/guest`. Their account determines permissions. Guests can switch dashboards or sign out using **☰** at the bottom right. Use **Shares → Edit** to add dashboards to an existing account. **Disable** ends active sessions immediately. To restore access, choose **Edit → Account enabled → Save**.
+All guests use the same link at `/api/dashboard_share/guest`. Their account determines permissions. Guests can switch dashboards or sign out using **☰** at the bottom right. Use **Dashboard Share → Edit** to add dashboards to an existing account. **Disable** ends active sessions immediately. To restore access, choose **Edit → Account enabled → Save**.
 
 **Upgrading from 0.1.0**
 
-The separate guest layout has been retired. Existing shares remain blocked until you open **Shares → Edit**, confirm full configuration sharing for each dashboard and save the account. Custom names and ordering from the old guest layout are discarded.
+The separate guest layout has been retired. Existing shares remain blocked until you open **Dashboard Share → Edit**, confirm full configuration sharing for each dashboard and save the account. Custom names and ordering from the old guest layout are discarded.
 
 Dashboard Share falls back to English for unknown languages and missing messages. Regional variants such as `de-AT` use the base language if no exact catalog exists. Guest sign-in uses the browser language unless the link specifies a language. Append `?lang=en` or `?lang=de` to preselect a language.
 

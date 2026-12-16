@@ -261,7 +261,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ShareEntry) -> bool:
         hass,
         frontend_url_path=PANEL,
         webcomponent_name="dashboard-share-admin",
-        sidebar_title=translate(catalogs, hass.config.language, "ui", "shares"),
+        sidebar_title="Dashboard Share",
         sidebar_icon="mdi:account-key-outline",
         module_url=f"{BASE}/admin.js?v=8",
         require_admin=True,

@@ -61,6 +61,13 @@ class LanguageTests(unittest.TestCase):
                 (ROOT / "translations" / f"{tag}.json").read_text(encoding="utf-8")
             )
             self.assertTrue(flow["config"]["step"]["user"]["title"])
+            self.assertIn(
+                "Dashboard Share →", flow["config"]["step"]["user"]["description"]
+            )
+            self.assertIn(
+                "[Dashboard Share](/dashboard-share)",
+                flow["config"]["abort"]["already_configured"],
+            )
             self.assertTrue(flow["config"]["abort"]["already_configured"])
 
     def test_all_message_keys_have_english_sources(self):
