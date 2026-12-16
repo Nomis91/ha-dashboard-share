@@ -4,11 +4,11 @@
 
 ## Deutsch
 
-**Version 0.4.0** · [Sicherheit und offene Meldungen](SECURITY.md#deutsch) · [Neue Sprachen und Funktionen](CONTRIBUTING.md#deutsch)
+**Version 0.4.1** · [Sicherheit und offene Meldungen](SECURITY.md#deutsch) · [Neue Sprachen und Funktionen](CONTRIBUTING.md#deutsch)
 
 Gib Gästen Zugriff auf einzelne Dashboards, ohne ein Home-Assistant-Konto für sie anzulegen. Zum Beispiel kann eine Ferienwohnung am Anreisetag ab 15 Uhr ein eigenes Dashboard mit Raumtemperatur und Lichtsteuerung anbieten.
 
-**Schon eingerichtet?** Öffne als Administrator **Seitenleiste → Freigaben → + Neue Freigabe**. Auf dem Dashboard selbst erscheint kein zusätzliches Symbol. Fehlt der Eintrag, öffne auf deiner Home-Assistant-Adresse den Pfad `/dashboard-share`. Prüfe deine Adminrechte und die ausgeblendeten Einträge der Seitenleiste. Je nach Systemsprache heißt der Eintrag **Shares**.
+**Schon eingerichtet?** Öffne als Administrator **Seitenleiste → Freigaben → Neue Freigabe**. Auf dem Dashboard selbst erscheint kein zusätzliches Symbol. Fehlt der Eintrag, öffne auf deiner Home-Assistant-Adresse den Pfad `/dashboard-share`. Prüfe deine Adminrechte und die ausgeblendeten Einträge der Seitenleiste. Je nach Systemsprache heißt der Eintrag **Shares**.
 
 ### Installation
 
@@ -18,7 +18,7 @@ Gib Gästen Zugriff auf einzelne Dashboards, ohne ein Home-Assistant-Konto für 
 
 ### Erste Freigabe anlegen
 
-1. **Gastkonto** · Wähle **+ Neue Freigabe**. Vergib einen Benutzernamen und ein eigenes Kennwort mit mindestens 12 Zeichen. Lass **Konto aktiviert** eingeschaltet, wenn der Zugang im gewählten Zeitraum funktionieren soll.
+1. **Gastkonto** · Wähle **Neue Freigabe**. Vergib einen Benutzernamen und ein eigenes Kennwort mit mindestens 12 Zeichen. Lass **Konto aktiviert** eingeschaltet, wenn der Zugang im gewählten Zeitraum funktionieren soll.
 2. **Zugriffszeiten** · Wähle die erlaubten Tage. Leere Datums- und Zeitfelder erlauben ganztägigen Zugriff an diesen Tagen. Die Sitzungsdauer begrenzt die Zeit bis zur nächsten Anmeldung.
 3. **Dashboards und Rechte** · Klicke den Dashboard-Namen an. Wähle das gesamte Dashboard oder einzelne Tabs und bestätige die angezeigte Freigabe. Wähle unter **Live-Daten** die benötigten Entitäten aus. Für reinen Lesezugriff lass Steuerung und Bearbeitung ausgeschaltet.
 4. **Speichern und testen** · Klicke **Speichern → Link kopieren**. Öffne den Link in einem privaten Browserfenster und teste die Rechte. Übermittle das Kennwort separat.
@@ -76,11 +76,11 @@ Verwende HTTPS oder einen vertrauenswürdigen VPN-Zugang, ein separates Browserp
 
 ## English
 
-**Version 0.4.0** · [Security and open advisories](SECURITY.md#english) · [Adding languages and features](CONTRIBUTING.md#english)
+**Version 0.4.1** · [Security and open advisories](SECURITY.md#english) · [Adding languages and features](CONTRIBUTING.md#english)
 
 Give guests access to selected dashboards without creating Home Assistant accounts for them. For example, a holiday rental can offer guests a dashboard with room temperature and lighting controls starting at 3 pm on arrival day.
 
-**Already set up?** As an administrator, open **Sidebar → Shares → + New share**. There is no extra icon on the dashboard itself. If the entry is missing, open `/dashboard-share` on your Home Assistant host. Check your admin privileges and hidden sidebar items. Depending on the system language, the entry may be called **Freigaben**.
+**Already set up?** As an administrator, open **Sidebar → Shares → New share**. There is no extra icon on the dashboard itself. If the entry is missing, open `/dashboard-share` on your Home Assistant host. Check your admin privileges and hidden sidebar items. Depending on the system language, the entry may be called **Freigaben**.
 
 ### Installation
 
@@ -90,7 +90,7 @@ Give guests access to selected dashboards without creating Home Assistant accoun
 
 ### Create your first share
 
-1. **Guest account** · Select **+ New share**. Choose a username and a unique password of at least 12 characters. Leave **Account enabled** checked for access during the selected period.
+1. **Guest account** · Select **New share**. Choose a username and a unique password of at least 12 characters. Leave **Account enabled** checked for access during the selected period.
 2. **Access times** · Select the allowed days. Leave dates and times blank for all-day access on those days. Session length determines when guests must sign in again.
 3. **Dashboards and permissions** · Click the dashboard name. Choose the whole dashboard or individual tabs and confirm the displayed scope. Under **Live data**, select the required entities. For read-only access, leave controls and editing disabled.
 4. **Save and test** · Select **Save → Copy link**. Open the link in a private browser window to verify access. Send the password separately.

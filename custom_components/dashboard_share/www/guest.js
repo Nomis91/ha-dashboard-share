@@ -9,6 +9,7 @@ function localize(locale) {
   $("#close").ariaLabel=t("close");
   $("#lang").ariaLabel=t("language");
   $("h1").textContent=t("access");
+  $("#guest-help").textContent=t("guest_help");
   $("label span").textContent=t("username");
   $("label:nth-of-type(2) span").textContent=t("password");
   $("#login button").textContent=t("sign_in");

@@ -61,7 +61,14 @@ async def main():
         await page.goto(str(server.make_url("/")))
         await expect(page.get_by_text("Deine erste Freigabe")).to_be_visible()
         await expect(page.locator("a")).to_have_count(0)
-        await page.get_by_role("button", name="+ Neue Freigabe").click()
+        await page.set_viewport_size({"width": 375, "height": 810})
+        await page.get_by_role("button", name="Neue Freigabe").click()
+        assert await page.locator(".page").evaluate(
+            "el => el.scrollWidth <= el.clientWidth && el.scrollTop === 0"
+        )
+        await page.set_viewport_size({"width": 1070, "height": 920})
+        await expect(page.locator(".timezone")).to_contain_text("Europe/Berlin")
+        await expect(page.locator("form h2 ha-icon")).to_have_count(3)
         await page.locator("[name=username]").fill("gast")
         await page.locator("[name=password]").fill(PASSWORD)
         await page.get_by_text("Wohnung", exact=True).click()

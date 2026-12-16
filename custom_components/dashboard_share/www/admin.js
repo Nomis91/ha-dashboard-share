@@ -12,10 +12,17 @@ function node(tag, text, cls = "") {
   el.className = cls;
   return el;
 }
-function btn(label, fn, cls = "secondary") {
+function icon(name) {
+  const el = document.createElement("ha-icon");
+  el.setAttribute("icon","mdi:" + name);
+  el.setAttribute("aria-hidden","true");
+  return el;
+}
+function btn(label, fn, cls = "secondary", symbol) {
   const el = node("button", label, cls);
   el.type = "button";
   el.onclick = fn;
+  if (symbol) el.prepend(icon(symbol));
   return el;
 }
 function tick(label, checked, onChange) {
@@ -42,6 +49,7 @@ class ShareAdmin extends HTMLElement {
   }
   set hass(value) {
     this._hass = value;
+    this.toggleAttribute("dark",!!value.themes?.darkMode);
     this.root.querySelector("ha-menu-button").hass = value;
     const locale=language(value.language);
     if (this.locale!==locale) {
@@ -69,20 +77,22 @@ class ShareAdmin extends HTMLElement {
     }
     this.root.querySelector(".page").scrollTop = 0;
     this.catalog = result.boards;
-    const add = btn(t("add_account"), () => this.form(), "primary");
+    this.zone = result.zone;
+    const add = btn(t("add_account"), () => this.form(), "primary", "plus");
     if (!result.users.length) {
       this.content.innerHTML = `
         <h1>${t("shares")}</h1>
         <section class="card"><h2>${t("empty")}</h2><p>${t("intro")}</p></section>`;
+      this.content.querySelector("h2").prepend(icon("account-key-outline"));
       this.content.querySelector("section").append(add);
       return;
     }
-    this.zone = result.zone;
     this.content.innerHTML = `
       <div class="bar"><h1>${t("shares")}</h1></div>
       <div class="card bar"><div><b>${t("guest_link")}</b><p class="muted">${t("link_help")}</p><a target="_blank" rel="noopener noreferrer"></a></div></div>
       <h2>${t("accounts")}</h2>`;
     const link = this.content.querySelector("a");
+    this.content.querySelector("b").prepend(icon("link-variant"));
     link.href = base + "/guest";
     link.textContent = link.href;
     link.parentElement.parentElement.append(btn(t("copy"), async () => {
@@ -92,26 +102,34 @@ class ShareAdmin extends HTMLElement {
       } catch {
         this.notice.textContent = t("manual_copy");
       }
-    }));
+    }, "secondary", "content-copy"));
     this.content.querySelector(".bar").append(add);
     for (const user of result.users) {
       const row = node("article","","card");
       const head = node("div","","bar");
       head.append(node("h3",user.username),node("span",user.active?t("enabled"):t("disabled"),user.active?"pill":"muted"));
-      row.append(head,node("p",[user.first||t("open_from"), t("to"),user.last||t("open_until"),"·",
-        user.days.map(d=>days[d]).join(" "),user.start && user.start+"–"+user.end].join(" "),"muted"));
+      head.querySelector("h3").prepend(icon("account-outline"));
+      const range = user.first || user.last
+        ? [user.first||t("open_from"),t("to"),user.last||t("open_until")].join(" ")
+        : t("no_limit");
+      const schedule = node("p",[range,user.days.map(d=>days[d]).join(" "),
+        user.start ? user.start+"–"+user.end : t("all_day")].join(" · "),"muted");
+      schedule.prepend(icon("calendar-clock"));
+      row.append(head,schedule);
       for (const [key,g] of Object.entries(user.grants)) {
-        row.append(node("p", [this.catalog[key]?.title || t("removed"),g.tabs?t("tab_count",{count:g.tabs.length}):t("whole"),t("entities",{count:g.entities.length}),
-          g.native?modes[g.edit]:t("approval"),g.details?t("details"):t("no_details"),g.control?t("controls"):"",g.history?t("history"):""].filter(Boolean).join(" · ")));
+        const summary = node("p", [this.catalog[key]?.title || t("removed"),g.tabs?t("tab_count",{count:g.tabs.length}):t("whole"),t("entities",{count:g.entities.length}),
+          g.native?modes[g.edit]:t("approval"),g.details?t("details"):t("no_details"),g.control?t("controls"):"",g.history?t("history"):""].filter(Boolean).join(" · "));
+        summary.prepend(icon("view-dashboard-outline"));
+        row.append(summary);
       }
       const actions = node("div","","actions");
       const change = async op => {
         if (op === "delete" && !confirm(t("confirm_delete",{username:user.username}))) return;
         if (await this.api({op, username:user.username,version:user.version})) this.list(t("changed"));
       };
-      actions.append(btn(t("edit"),()=>this.form(user)));
-      if (user.active) actions.append(btn(t("disable"),()=>change("disable")));
-      actions.append(btn(t("delete"),()=>change("delete"),"danger"));
+      actions.append(btn(t("edit"),()=>this.form(user),"secondary","pencil-outline"));
+      if (user.active) actions.append(btn(t("disable"),()=>change("disable"),"secondary","lock-outline"));
+      actions.append(btn(t("delete"),()=>change("delete"),"danger","delete-outline"));
       row.append(actions);
       this.content.append(row);
     }
@@ -150,6 +168,10 @@ class ShareAdmin extends HTMLElement {
       </form>`;
     const form = this.content.querySelector("form");
     const fields = form.elements;
+    const sections = ["account-outline","calendar-clock","view-dashboard-outline"];
+    form.querySelectorAll("h2").forEach((heading,i)=>heading.prepend(icon(sections[i])));
+    form.querySelector(".disclosure").prepend(icon("alert-outline"));
+    form.querySelector("[type=submit]").prepend(icon("content-save-outline"));
     form.querySelector("h1").textContent = user ? t("edit_account") : t("new_account");
     form.querySelector(".bar").append(btn(t("cancel"),()=>this.list()));
     form.querySelector(".timezone").textContent = t("timezone",{zone:this.zone});
@@ -207,7 +229,7 @@ class ShareAdmin extends HTMLElement {
         mode.onchange();
         access.append(mode);
         const approval = tick(t("approve"),grant.native,v=>grant.native=v);
-        const tabList = node("div","");
+        const tabList = node("div","","tab-list");
         const limit = tick(t("limit_tabs"),!!grant.tabs,on=>{
           grant.tabs = on ? tabs : null;
           scopeChanged();
@@ -312,7 +334,7 @@ class ShareAdmin extends HTMLElement {
       if (await this.api(body)) await this.list(!body.active ? t("inactive") : user ? t("saved") : t("created"));
       submit.disabled = false;
     };
-    this.content.scrollIntoView();
+    this.root.querySelector(".page").scrollTop = 0;
   }
 }
 if (!customElements.get("dashboard-share-admin")) customElements.define("dashboard-share-admin",ShareAdmin);
