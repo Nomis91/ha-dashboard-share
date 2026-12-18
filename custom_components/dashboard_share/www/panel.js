@@ -188,3 +188,32 @@ window.__haLoadExtraModules=()=>initial.modules.forEach(url=>import(url).catch((
 await import(initial.app);
 const root = document.createElement("home-assistant");
 document.body.appendChild(root);
+
+// Home Assistant renders the shell asynchronously in nested shadow roots.
+function waitForChild(container, selector) {
+  return new Promise(resolve => {
+    const observer = new MutationObserver(find);
+    function find() {
+      const child = container.querySelector(selector);
+      if (!child) return;
+      observer.disconnect();
+      resolve(child);
+    }
+    observer.observe(container, {childList:true, subtree:true});
+    find();
+  });
+}
+
+async function hideGuestSidebarItems() {
+  await root.updateComplete;
+  const main = await waitForChild(root.shadowRoot, "home-assistant-main");
+  await customElements.whenDefined("home-assistant-main");
+  await main.updateComplete;
+  const sidebar = await waitForChild(main.shadowRoot, "ha-sidebar");
+  await customElements.whenDefined("ha-sidebar");
+  await sidebar.updateComplete;
+  const style = document.createElement("style");
+  style.textContent = '#sidebar-notifications, #sidebar-profile, a[href="/profile"] { display: none !important; }';
+  sidebar.shadowRoot.append(style);
+}
+void hideGuestSidebarItems();

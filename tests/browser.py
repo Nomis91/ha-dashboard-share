@@ -207,6 +207,10 @@ async def main():
             ).click()
             frame = guest.frame_locator("iframe")
             await expect(frame.locator("hui-tile-card")).to_be_visible(timeout=18000)
+            for entry in ("sidebar-notifications", "sidebar-profile"):
+                item = frame.locator(f"ha-sidebar #{entry}")
+                await expect(item).to_have_count(1)
+                await expect(item).to_have_css("display", "none")
             await expect(frame.locator("hui-entities-card")).to_be_visible()
             await expect(frame.get_by_text("Custom works")).to_be_visible()
             if locale == "de":
