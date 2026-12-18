@@ -272,6 +272,8 @@ async def main():
         )
         await frame.locator("hui-tile-card").click()
         await frame.locator("hui-tile-card").tap()
+        await frame.locator("demo-test").hover()
+        await expect(frame.locator("demo-test")).to_have_css("cursor", "default")
         await frame.locator("demo-test").tap()
         assert await frame.locator("demo-test").get_attribute("data-clicked") is None
         service.source.called = None

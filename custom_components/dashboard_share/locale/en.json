@@ -44,6 +44,7 @@
     "start": "From",
     "end": "Until (exclusive)",
     "duration": "Session length in minutes",
+    "permanent": "Permanent (no time limit)",
     "permissions": "Dashboards and permissions",
     "disclosure": "Entire dashboards include hidden and future tabs. Check shared views and common settings for sensitive text and links. Entity selection limits only live data and actions.",
     "save": "Save",

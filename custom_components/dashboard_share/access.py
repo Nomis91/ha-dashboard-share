@@ -53,6 +53,8 @@ def validate_rules(data):
     active = data.get("active")
     check(type(active) is bool)
     minutes = data.get("minutes")
+    permanent = data.get("permanent", False)
+    check(type(permanent) is bool, "invalid_duration")
     check(
         type(minutes) is int and 1 <= minutes <= 1440,
         "invalid_duration",
@@ -87,6 +89,7 @@ def validate_rules(data):
         "username": user,
         "active": active,
         "minutes": minutes,
+        "permanent": permanent,
         "days": days,
         "first": first,
         "last": last,
@@ -151,11 +154,15 @@ class Sessions:
             403,
         )
         stamp = time.monotonic()
-        self.tokens = {k: v for k, v in self.tokens.items() if v[1] > stamp}
+        self.tokens = {
+            k: v for k, v in self.tokens.items() if v[1] is None or v[1] > stamp
+        }
         token = secrets.token_urlsafe(32)
         self.tokens[token] = (
             account["username"],
-            stamp + account["minutes"] * 60,
+            None
+            if account.get("permanent") is True
+            else stamp + account["minutes"] * 60,
             allowed,
         )
         return token
@@ -165,7 +172,7 @@ class Sessions:
         account = accounts.get(name)
         if (
             not account
-            or deadline <= time.monotonic()
+            or (deadline is not None and deadline <= time.monotonic())
             or window(account, now) != allowed
         ):
             self.tokens.pop(token, None)

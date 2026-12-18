@@ -269,6 +269,7 @@ class ShareAdmin extends HTMLElement {
           </div>
           <div class="actions days"></div>
           <label>${t("duration")}<input type="number" name="minutes" min="1" max="1440" required></label>
+          <label><input type="checkbox" name="permanent"> ${t("permanent")}</label>
         </section>
         <h2>${t("permissions")}</h2>
         <p>${t("choose")}</p><p class="disclosure">${t("disclosure")}</p>
@@ -290,6 +291,9 @@ class ShareAdmin extends HTMLElement {
     if (user) fields.password.placeholder = t("keep_password");
     fields.active.checked = user?.active ?? true;
     fields.minutes.value = user?.minutes ?? 60;
+    fields.permanent.checked = user?.permanent === true;
+    fields.permanent.onchange = () => { fields.minutes.disabled = fields.permanent.checked; };
+    fields.permanent.onchange();
     const selected = new Set(user?.days || [0,1,2,3,4,5,6]);
     days.forEach((day,i)=>form.querySelector(".days").append(tick(day,selected.has(i),on=>on?selected.add(i):selected.delete(i))));
     const grants = new Map();
@@ -452,7 +456,7 @@ class ShareAdmin extends HTMLElement {
         return;
       }
       const body = {op:"save",version:user?.version, ...Object.fromEntries(new FormData(form)),
-        minutes:Number(fields.minutes.value),active:fields.active.checked,days:[...selected].sort(),
+        minutes:Number(fields.minutes.value)||60,permanent:fields.permanent.checked,active:fields.active.checked,days:[...selected].sort(),
         grants:Object.fromEntries([...grants].map(([key,g])=>[key,{...(g.tabs?{tabs:[...g.tabs]}:{whole:true}),native:g.native,fp2:!!g.fp2,history:g.history,control:g.control,details:g.details,edit:g.edit,attributes:Object.fromEntries([...g.ids].filter(id=>g.attributes[id].size).map(id=>[id,[...g.attributes[id]]])),entities:[...g.ids]}]))};
       const submit = form.querySelector("[type=submit]");
       submit.disabled = true;

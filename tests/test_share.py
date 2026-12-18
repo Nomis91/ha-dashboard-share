@@ -510,6 +510,14 @@ class AccessTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(Denied):
             await self.call("read")
 
+    async def test_permanent_session_still_respects_schedule(self):
+        await self.setup_guest(permanent=True, minutes=1, start="14:00", end="14:02")
+        with patch("share.access.time.monotonic", return_value=float("inf")):
+            await self.call("read")
+        self.s.now = lambda: NOW + timedelta(minutes=2)
+        with self.assertRaises(Denied):
+            await self.call("read")
+
     async def test_grant_validation(self):
         for entity in (HIDDEN, "unknown.invalid"):
             data = account()

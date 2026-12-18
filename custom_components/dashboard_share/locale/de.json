@@ -44,6 +44,7 @@
     "start": "Von",
     "end": "Bis (exklusiv)",
     "duration": "Sitzungsdauer in Minuten",
+    "permanent": "Permanent (ohne Zeitlimit)",
     "permissions": "Dashboards und Rechte",
     "disclosure": "Ganze Dashboards enthalten auch ausgeblendete und künftige Tabs. Prüfe die freigegebenen Ansichten und gemeinsamen Einstellungen auf vertrauliche Texte und Links. Die Entitätsauswahl begrenzt nur Live-Daten und Aktionen.",
     "save": "Speichern",

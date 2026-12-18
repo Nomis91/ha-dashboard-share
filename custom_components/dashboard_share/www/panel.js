@@ -16,9 +16,21 @@ const empty = () => {};
 // Stop input before a read-only card or badge handles it. Leave scrolling,
 // dashboard tabs and the guest menu available. Permissions are enforced by Core.
 if (!initial.details && !initial.control) {
+  const cardSelector = "hui-card,hui-badge,ha-card,hui-state-badge-element,hui-state-label-element";
+  window.addEventListener("pointermove", ev=>{
+    const path = ev.composedPath();
+    const cardIndex = path.findIndex(el=>el.matches?.(cardSelector));
+    if (cardIndex < 0) return;
+    // Apply inside shadow roots too, where cards can define their own cursor.
+    for (const element of path.slice(0, cardIndex + 1)) {
+      if (element.style && element.style.cursor !== "default") {
+        element.style.setProperty("cursor","default","important");
+      }
+    }
+  },true);
   function blockCardInput(ev) {
     if (ev.type.startsWith("key") && !["Enter"," ","Spacebar","ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Home","End"].includes(ev.key)) return;
-    if (!ev.composedPath().some(el=>el.matches?.("hui-card,hui-badge,ha-card,hui-state-badge-element,hui-state-label-element"))) return;
+    if (!ev.composedPath().some(el=>el.matches?.(cardSelector))) return;
     ev.stopImmediatePropagation();
     if (ev.cancelable && !ev.type.startsWith("touch")) ev.preventDefault();
   }
