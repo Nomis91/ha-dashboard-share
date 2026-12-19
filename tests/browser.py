@@ -58,6 +58,7 @@ async def main():
     section["type"] = "grid"
     section["cards"][0].pop("tap_action")
     section["cards"][-1] = {"type": "custom:demo-test", "title": "Custom works"}
+    section["cards"].append({"type": "custom:demo-data", "title": "Data resource works"})
     service.source.config["views"][1] = {
         "title": "Second",
         "cards": [
@@ -213,6 +214,7 @@ async def main():
                 await expect(item).to_have_css("display", "none")
             await expect(frame.locator("hui-entities-card")).to_be_visible()
             await expect(frame.get_by_text("Custom works")).to_be_visible()
+            await expect(frame.get_by_text("Data resource works")).to_be_visible()
             if locale == "de":
                 await expect(
                     frame.get_by_role("tab", name="Wohnbereich")

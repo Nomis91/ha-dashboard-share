@@ -8,7 +8,7 @@ Dashboard Share stellt unter `/api/dashboard_share/guest` eine zusätzliche Anme
 
 Bei Tab-Auswahl filtert der Server die Ansichten und ihre Entitäten. Gemeinsame Einstellungen und Verweise innerhalb der gewählten Tabs bleiben sichtbar. Gib freigegebene Pfade oder Ersatztitel nicht an private Tabs weiter. Ein komplett freigegebenes Dashboard enthält seine vollständige Konfiguration, auch versteckte Ansichten, Links, Ressourcen und später ergänzte Inhalte. Prüfe sie vor dem Freigeben und nach Änderungen auf vertrauliche Daten. Die Integration filtert Zustände und Aktionen serverseitig. Gelieferte Daten kann ein Gast lesen und kopieren. Die Einstellung für Details begrenzt den regulären HA-Dialog und zusätzliche Attribute. Bereits angezeigte Werte bleiben zugänglich.
 
-Lovelace und Custom Cards laufen im selben Ursprung wie Home Assistant. Vertraue nur geprüften lokalen Ressourcen. Eine Custom Card kann eigenen JavaScript-Code ausführen. Die Gastansicht erlaubt keine dynamische Codeauswertung über `unsafe-eval`. Karten, die sie benötigen, können ausfallen. Freigegebene Schalter und Helfer können bestehende Automationen auslösen. Prüfe deren Auswirkungen vor der Steuerfreigabe. Verwende das Original-Schreibrecht nur für vertrauenswürdige Gäste.
+Lovelace und Custom Cards laufen im selben Ursprung wie Home Assistant. Vertraue nur geprüften lokalen Ressourcen. Eine Custom Card kann eigenen JavaScript-Code ausführen. Auch als `data:`-URL registrierte Lovelace-Ressourcen werden in der Gastansicht geladen; prüfe sie vor der Freigabe. Die Gastansicht erlaubt keine dynamische Codeauswertung über `unsafe-eval`. Karten, die sie benötigen, können ausfallen. Freigegebene Schalter und Helfer können bestehende Automationen auslösen. Prüfe deren Auswirkungen vor der Steuerfreigabe. Verwende das Original-Schreibrecht nur für vertrauenswürdige Gäste.
 
 ### Automatische Prüfungen
 
@@ -27,7 +27,7 @@ Dashboard Share exposes an additional sign-in page at `/api/dashboard_share/gues
 
 For selected tabs, the server filters views and their entities. Shared settings and references inside selected tabs remain visible. Never reuse shared paths or fallback titles for private tabs. Sharing a whole dashboard includes the complete configuration, hidden views, links, resources and future additions. Review for confidential content before sharing and after edits. The integration filters states and actions on the server. Guests can inspect and copy delivered data. The details permission controls the standard HA dialog and additional attributes. Data already displayed remains accessible.
 
-Lovelace and custom cards run on the Home Assistant origin. Use only trusted local resources. Custom cards can execute their own JavaScript. The guest frontend disallows dynamic code evaluation via `unsafe-eval`. Cards that require it may fail. Controls and helpers can trigger existing automations. Review their effects before granting access. Limit original editing rights to trusted guests.
+Lovelace and custom cards run on the Home Assistant origin. Use only trusted local resources. Custom cards can execute their own JavaScript. Lovelace resources registered as `data:` URLs also load in the guest view; review them before sharing. The guest frontend disallows dynamic code evaluation via `unsafe-eval`. Cards that require it may fail. Controls and helpers can trigger existing automations. Review their effects before granting access. Limit original editing rights to trusted guests.
 
 ### Automated checks
 

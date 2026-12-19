@@ -1,6 +1,7 @@
 """Exercise the actual service and HTTP boundary with synthetic Home Assistant data."""
 
 import asyncio
+import base64
 import sys
 import types
 from datetime import datetime
@@ -12,6 +13,10 @@ import hass_frontend
 from aiohttp import web
 
 FRONTEND = hass_frontend.where()
+DEMO_DATA = "data:text/javascript;base64," + base64.b64encode(
+    b'customElements.define("demo-data", class extends HTMLElement {'
+    b" setConfig(cfg){this.textContent=cfg.title} })"
+).decode()
 ROOT = Path(__file__).resolve().parents[1] / "custom_components" / "dashboard_share"
 pkg = types.ModuleType("share")
 pkg.__path__ = [str(ROOT)]
@@ -100,7 +105,10 @@ class Source:
             "zone": "Europe/Berlin",
             "units": {"temperature": "°C", "length": "km", "mass": "kg"},
             "currency": "EUR",
-            "resources": [{"url": "/demo.js", "type": "module"}],
+            "resources": [
+                {"url": "/demo.js", "type": "module"},
+                {"url": DEMO_DATA, "type": "module"},
+            ],
             "modules": [],
             "themes": {"themes": {}, "default_theme": "default"},
         }

@@ -96,7 +96,7 @@ async def respond(request, service, catalogs, *, admin=False):
 
 
 PANEL_CSP = (
-    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+    "default-src 'self'; script-src 'self' data:; style-src 'self' 'unsafe-inline'; "
     "img-src 'self' data: blob: https:; font-src 'self' data:; media-src 'self' blob: https:; "
     "worker-src 'self' blob:; frame-src 'self' https:; frame-ancestors 'self'; base-uri 'none'; form-action 'none'"
 )
