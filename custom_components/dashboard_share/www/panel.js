@@ -75,7 +75,7 @@ async function historyData(msg) {
   const ids=(msg.entity_ids||[]).filter(id=>Object.hasOwn(states,id));
   if(!initial.history||!ids.length) return {};
   const result={};
-  for(let i=0;i<ids.length;i+=4){
+  for(let i=0;i<ids.length;i+=16){
     const data=await fetchData("history",{entities:ids.slice(i,i+16)});
     if(data?.states) Object.assign(result,data.states);
   }
@@ -85,11 +85,32 @@ async function historyData(msg) {
     result[id]=result[id].filter(r=>r.lu>=start && r.lu<=end);
   return result;
 }
+// One request waits for the answers of all live views on the page.
+const live=new Map();
+let listening=false;
+async function listen() {
+  if(listening) return;
+  listening=true;
+  for(let failed=0;live.size && failed<5;){
+    const next=await fetchData("camera_events",{sessions:[...live.keys()]});
+    failed=next?0:failed+1;
+    if(!next) await new Promise(done=>setTimeout(done,2000));
+    for(const [session,events] of Object.entries(next?.events||{})) for(const event of events) {
+      live.get(session)?.(event.type==="error"?{...event,message:t("no_live")}:event);
+      if(event.type==="error") live.delete(session);
+    }
+  }
+  listening=false;
+}
+async function camera(msg,op,args={}) {
+  if(!initial.camera||!Object.hasOwn(states,msg.entity_id)) return unsupported(msg.type);
+  return await fetchData("camera_"+op,{entity:msg.entity_id,...args}) ?? unsupported(msg.type);
+}
 async function statistics(msg,kind,ids) {
   const entities=(ids||[]).filter(id=>Object.hasOwn(states,id));
   if(!initial.statistics||!entities.length) return unsupported(msg.type);
   const parts=[];
-  for(let i=0;i<entities.length;i+=16){
+  for(let i=0;i<entities.length;i+=4){
     const data=await fetchData("statistics",{...msg,kind,entities:entities.slice(i,i+4)});
     if(!data) return unsupported(msg.type);
     parts.push(data.result);
@@ -133,6 +154,13 @@ const conn = {
         historyListeners.add(update);
         return ()=>historyListeners.delete(update);
       }
+      case "camera/webrtc/offer":{
+        const {session}=await camera(msg,"offer",{offer:msg.offer});
+        live.set(session,callback);
+        callback({type:"session",session_id:session});
+        listen();
+        return ()=>{if(live.delete(session)) fetchData("camera_close",{session})};
+      }
       case "render_template":{
         if (typeof msg.template!=="string") return unsupported(msg.type);
         const update=()=>callback({result:render(msg.template),listeners:{all:false,domains:[],entities:[],time:false}});
@@ -168,6 +196,16 @@ const conn = {
       case "config/entity_registry/list": case "repairs/list_issues":
       case "config_entries/get": case "lovelace/dashboards/list": return [];
       case "history/history_during_period":return historyData(msg);
+      case "auth/sign_path":{
+        // Cards ask Home Assistant to sign the still picture. Use the guest link instead.
+        const id=/^\/api\/camera_proxy\/(camera\.\w+)$/.exec(msg.path)?.[1];
+        const picture=states[id]?.a.entity_picture;
+        return picture?{path:picture+"&t="+Date.now()}:unsupported(msg.type);
+      }
+      case "camera/capabilities": return camera(msg,"info");
+      case "camera/webrtc/get_client_config": return camera(msg,"config");
+      case "camera/webrtc/candidate":
+        return camera(msg,"candidate",{session:msg.session_id,candidate:msg.candidate});
       case "recorder/statistic_during_period": return statistics(msg,"period",[msg.statistic_id]);
       case "recorder/statistics_during_period": return statistics(msg,"series",msg.statistic_ids);
       case "recorder/get_statistics_metadata": return statistics(msg,"metadata",msg.statistic_ids);

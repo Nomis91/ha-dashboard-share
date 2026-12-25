@@ -1,6 +1,7 @@
 """Home Assistant adapter for Dashboard Share."""
 
 import asyncio
+from contextlib import suppress
 from datetime import timedelta
 from functools import partial
 from pathlib import Path
@@ -21,7 +22,15 @@ from homeassistant.util import dt as dt_util
 
 from . import links
 from .access import Denied, check, string
-from .http_api import BASE, HEADERS, PANEL_CSP, ShareEncoder, encode_response, respond
+from .http_api import (
+    BASE,
+    HEADERS,
+    PANEL_CSP,
+    ShareEncoder,
+    encode_response,
+    picture,
+    respond,
+)
 from .i18n import load_catalogs, public_catalogs, translate
 from .service import Service
 
@@ -239,6 +248,80 @@ class Lovelace:
         except (vol.Invalid, HomeAssistantError, OverflowError, ValueError) as exc:
             raise Denied("invalid_input", 400) from exc
 
+    def camera(self, eid):
+        from homeassistant.components.camera.helper import get_camera_from_entity_id
+
+        try:
+            return get_camera_from_entity_id(self.hass, eid)
+        except HomeAssistantError as exc:
+            raise Denied("entity_missing", 404) from exc
+
+    async def picture(self, eid, width=None, height=None):
+        from homeassistant.components.camera import async_get_image
+
+        try:
+            return await async_get_image(self.hass, eid, width=width, height=height)
+        except HomeAssistantError as exc:
+            raise Denied("entity_missing", 404) from exc
+
+    def camera_info(self, eid):
+        found = self.camera(eid).camera_capabilities
+        return {
+            # HLS would hand out a Home Assistant link that outlives the session.
+            "frontend_stream_types": [
+                kind for kind in found.frontend_stream_types if kind == "web_rtc"
+            ],
+            "two_way_audio": getattr(found, "two_way_audio", False),
+        }
+
+    def camera_config(self, eid):
+        config = self.camera(eid).async_get_webrtc_client_configuration()
+        return config.to_frontend_dict()
+
+    def camera_offer(self, eid, offer, session, send):
+        """Start a live view. Return the function that ends it."""
+        camera = self.camera(eid)
+
+        def relay(message):
+            data = message.as_dict()
+            if data["type"] == "error":
+                # The reason can name addresses or passwords. Keep it in Core.
+                data = {"type": "error", "code": "webrtc_offer_failed"}
+            send(data)
+
+        async def negotiate():
+            try:
+                await camera.async_handle_async_webrtc_offer(offer, session, relay)
+            except Exception as err:
+                send({"type": "error", "code": "webrtc_offer_failed"})
+                if not isinstance(err, HomeAssistantError):
+                    raise
+
+        task = self.hass.async_create_background_task(
+            negotiate(), f"{DOMAIN} live view"
+        )
+
+        def end():
+            task.cancel()
+            # Core 2026.5 raises if the offer has not reached go2rtc yet. One failing
+            # camera must not keep the other live views open.
+            with suppress(Exception):
+                camera.close_webrtc_session(session)
+
+        return end
+
+    async def camera_candidate(self, eid, session, candidate):
+        from webrtc_models import RTCIceCandidateInit
+
+        try:
+            candidate = RTCIceCandidateInit.from_dict(candidate)
+        except (AttributeError, LookupError, TypeError, ValueError) as exc:
+            raise Denied("invalid_input", 400) from exc
+        try:
+            await self.camera(eid).async_on_webrtc_candidate(session, candidate)
+        except HomeAssistantError as exc:
+            raise Denied("entity_missing", 404) from exc
+
     async def forecast(self, eid, kind):
         try:
             async with asyncio.timeout(10):
@@ -335,6 +418,22 @@ class GuestView(ShareView):
     requires_auth = False
 
 
+class PictureView(HomeAssistantView):
+    """Still pictures for approved cameras. The link carries its own signature."""
+
+    url = BASE + "/camera/{entity_id}"
+    name = "api:dashboard_share:camera"
+    requires_auth = False
+
+    def __init__(self, hass):
+        self.hass = hass
+
+    async def get(self, request, entity_id):
+        entries = self.hass.config_entries.async_loaded_entries(DOMAIN)
+        service = entries[0].runtime_data if len(entries) == 1 else None
+        return await picture(request, service)
+
+
 class Asset(HomeAssistantView):
     requires_auth = False
 
@@ -362,6 +461,7 @@ async def async_setup(hass, config):
     catalogs = await hass.async_add_executor_job(load_catalogs)
     hass.http.register_view(AdminView(hass, catalogs))
     hass.http.register_view(GuestView(hass, catalogs))
+    hass.http.register_view(PictureView(hass))
     for name in FILES:
         if name == "icon.png":
             path = Path(__file__).parent / "brand" / name
@@ -402,7 +502,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ShareEntry) -> bool:
         webcomponent_name="dashboard-share-admin",
         sidebar_title="Dashboard Share",
         sidebar_icon="mdi:account-key-outline",
-        module_url=f"{BASE}/admin.js?v=10",
+        module_url=f"{BASE}/admin.js?v=11",
         require_admin=True,
     )
     entry.runtime_data = Service(
@@ -419,6 +519,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ShareEntry) -> bool:
     service = entry.runtime_data
     service.running = False
     service.sessions.tokens.clear()
+    service.live.prune(())
     async with service.lock:
         frontend.async_remove_panel(hass, PANEL)
     return True

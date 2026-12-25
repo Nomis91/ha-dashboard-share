@@ -2,6 +2,7 @@
 
 import math
 import re
+from ipaddress import ip_address
 
 from .access import check
 
@@ -50,17 +51,78 @@ def selectable(state):
     )
 
 
-def compressed(state, details, attributes):
+def compressed(state, details, attributes, picture=None):
     keys = DISPLAY | EXTRA if details else DISPLAY
     if attributes:
         keys = keys | set(selectable(state)).intersection(attributes)
+    shown = {k: v for k, v in state.attributes.items() if k in keys}
+    if picture:
+        shown["entity_picture"] = picture
     return {
         "s": state.state,
-        "a": {k: v for k, v in state.attributes.items() if k in keys},
+        "a": shown,
         "lc": state.last_changed.timestamp() if details else 0,
         "lu": state.last_updated.timestamp() if details else 0,
         "c": "guest",
     }
+
+
+CANDIDATE = re.compile(
+    r"candidate:\S+ \d+ (?i:udp|tcp) \d+ (\S+) \d+ typ [a-z]+(?: [!-~]+)*"
+)
+CODEC = re.compile(r"a=rtpmap:\d+ [^/]+/\d+(?:/\d+)?")
+
+
+def outside(candidate):
+    """Tell whether go2rtc may contact this address. Keep guests out of the home.
+
+    Browsers hide local addresses behind random names. A guest at home still
+    connects, because go2rtc answers the address a browser calls from.
+    """
+    found = CANDIDATE.fullmatch(candidate)
+    if not found:
+        # An empty candidate ends the list.
+        return not candidate
+    if re.fullmatch(r"[0-9a-f-]{36}\.local", found[1]):
+        return True
+    try:
+        address = ip_address(found[1])
+    except ValueError:
+        return False
+    return address.is_global and not (address.is_multicast or address.is_reserved)
+
+
+def harmless(line):
+    name = line.lower()
+    if name.startswith("a=candidate"):
+        return outside(line[2:])
+    # A codec without a clock rate crashes go2rtc before 1.11.
+    return not name.startswith("a=rtpmap") or CODEC.fullmatch(line)
+
+
+def clean_offer(offer):
+    """Drop lines that make go2rtc contact devices in the home or crash."""
+    return "\r\n".join([*filter(harmless, offer.splitlines()), ""])
+
+
+def receive_only(offer):
+    """Let guests without control watch and listen, but never talk through a camera."""
+    result = []
+    media = undecided = False
+    for line in [*offer.splitlines(), "m="]:
+        name = line.lower()
+        if line.startswith("m="):
+            # Without a direction, a media section sends and receives.
+            if undecided:
+                result.append("a=recvonly")
+            media = undecided = name.startswith(("m=audio", "m=video"))
+        # Parsers accept a value behind the name, as in "a=sendrecv:x".
+        elif media and name.startswith(("a=sendrecv", "a=recvonly")):
+            undecided, line = False, "a=recvonly"
+        elif media and name.startswith(("a=sendonly", "a=inactive")):
+            undecided, line = False, "a=inactive"
+        result.append(line)
+    return "\r\n".join([*result[:-1], ""])
 
 
 def bounded(value, minimum, maximum):

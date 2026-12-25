@@ -10,6 +10,10 @@ Bei Tab-Auswahl filtert der Server die Ansichten und ihre Entitäten. Gemeinsame
 
 Lovelace und Custom Cards laufen im selben Ursprung wie Home Assistant. Vertraue nur geprüften lokalen Ressourcen. Eine Custom Card kann eigenen JavaScript-Code ausführen. Die Gastansicht erlaubt keine dynamische Codeauswertung über `unsafe-eval`. Karten, die sie benötigen, können ausfallen. Freigegebene Schalter und Helfer können bestehende Automationen auslösen. Prüfe deren Auswirkungen vor der Steuerfreigabe. Verwende das Original-Schreibrecht nur für vertrauenswürdige Gäste.
 
+Kameras sind ein eigenes Recht und in bestehenden Freigaben ausgeschaltet. Standbilder kommen über signierte Links. Ein Link öffnet eine Kamera, läuft nach höchstens zehn Minuten ab und endet mit der Gastsitzung. Bei der Live-Ansicht vermittelt Home Assistant den Aufbau, das Bild läuft direkt zwischen Kamera oder go2rtc und dem Gastbrowser. Dieser erhält dafür die ICE-Server von Home Assistant, bei Home Assistant Cloud mit befristeten TURN-Zugangsdaten, und sieht Netzwerkadressen der Gegenstelle. Ohne Steuerung nimmt die Kamera keinen Ton vom Gast an. Adressen im Heimnetz, die ein Gast als Gegenstelle nennt, gibt die Integration nicht an Kamera oder go2rtc weiter.
+
+Abmelden, Sperren und das Ende der Zugriffszeit schließen die Live-Ansicht in Home Assistant, und die Gastseite trennt die Verbindung. go2rtc sendet jedoch, solange die Gegenstelle verbunden bleibt. Ein manipulierter Client kann eine laufende Live-Ansicht deshalb offen halten, aber keine neue öffnen. Ein Neustart von go2rtc beendet sie. Gib nur Kameras frei, deren Bild der Gast auch aufzeichnen dürfte.
+
 ### Automatische Prüfungen
 
 - [Kompatibilität](.github/workflows/test.yml) läuft bei Push, Pull Request und montags um 04:23 UTC. Sie umfasst Hassfest, die Mindestversion aus `hacs.json`, das aktuelle stabile Core-Image, die Berechtigungen, Übersetzungen, Chrome sowie die statischen Python-Prüfungen mit Ruff und Bandit.
@@ -28,6 +32,10 @@ Dashboard Share exposes an additional sign-in page at `/api/dashboard_share/gues
 For selected tabs, the server filters views and their entities. Shared settings and references inside selected tabs remain visible. Never reuse shared paths or fallback titles for private tabs. Sharing a whole dashboard includes the complete configuration, hidden views, links, resources and future additions. Review for confidential content before sharing and after edits. The integration filters states and actions on the server. Guests can inspect and copy delivered data. The details permission controls the standard HA dialog and additional attributes. Data already displayed remains accessible.
 
 Lovelace and custom cards run on the Home Assistant origin. Use only trusted local resources. Custom cards can execute their own JavaScript. The guest frontend disallows dynamic code evaluation via `unsafe-eval`. Cards that require it may fail. Controls and helpers can trigger existing automations. Review their effects before granting access. Limit original editing rights to trusted guests.
+
+Cameras are a separate permission and disabled for existing shares. Still pictures use signed links. A link opens one camera, expires after ten minutes at most and ends with the guest session. For live views, Home Assistant relays the setup while video flows directly between the camera or go2rtc and the guest browser. The browser therefore receives Home Assistant's ICE servers, with temporary TURN credentials when using Home Assistant Cloud, and sees network addresses of the other end. Without controls, a camera accepts no sound from guests. Addresses inside the home that a guest names as its own never reach the camera or go2rtc.
+
+Signing out, disabling the account and the end of the access window close the live view in Home Assistant, and the guest page disconnects. However, go2rtc keeps sending while its peer stays connected. A modified client can therefore hold a running live view open, but cannot start a new one. Restarting go2rtc ends it. Only share cameras whose pictures the guest may also record.
 
 ### Automated checks
 

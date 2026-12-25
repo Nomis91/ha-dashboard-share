@@ -580,7 +580,7 @@ class AccessTests(unittest.IsolatedAsyncioTestCase):
             await self.call("read")
 
     async def test_right_validation(self):
-        for right in ("control", "history", "statistics"):
+        for right in ("control", "history", "statistics", "camera"):
             for value in (None, 1, "true"):
                 data = account()
                 data["grants"]["house"][right] = value

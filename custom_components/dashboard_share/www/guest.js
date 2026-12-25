@@ -44,7 +44,7 @@ function report() {
   $("#status").textContent=t("unsupported");
 }
 // The card shows the problem itself. Neither open the menu nor end the session.
-const quiet=["statistics"];
+const quiet=["statistics","camera_info","camera_config","camera_offer","camera_candidate","camera_events","camera_close"];
 async function request(op, body={}) {
   const seq=serial;
   try {
