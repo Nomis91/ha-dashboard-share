@@ -95,6 +95,23 @@ async def respond(request, service, catalogs, *, admin=False):
         )
 
 
+async def picture(request, service):
+    """Answer an image element. Links are signed, denied ones get an empty reply."""
+    try:
+        check(
+            request.headers.get("Sec-Fetch-Site") not in {"cross-site", "same-site"},
+            "forbidden",
+            403,
+        )
+        check(service is not None, "inactive", 503)
+        image = await service.picture(request.match_info["entity_id"], request.query)
+    except Denied as err:
+        return web.Response(status=err.status, headers=HEADERS)
+    return web.Response(
+        body=image.content, content_type=image.content_type, headers=HEADERS
+    )
+
+
 PANEL_CSP = (
     "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
     "img-src 'self' data: blob: https:; font-src 'self' data:; media-src 'self' blob: https:; "

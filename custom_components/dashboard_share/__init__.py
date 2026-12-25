@@ -1,6 +1,7 @@
 """Home Assistant adapter for Dashboard Share."""
 
 import asyncio
+from contextlib import suppress
 from datetime import timedelta
 from functools import partial
 from pathlib import Path
@@ -20,8 +21,16 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from . import links
-from .access import Denied, check
-from .http_api import BASE, HEADERS, PANEL_CSP, ShareEncoder, encode_response, respond
+from .access import Denied, check, string
+from .http_api import (
+    BASE,
+    HEADERS,
+    PANEL_CSP,
+    ShareEncoder,
+    encode_response,
+    picture,
+    respond,
+)
 from .i18n import load_catalogs, public_catalogs, translate
 from .service import Service
 
@@ -30,6 +39,7 @@ type ShareEntry = ConfigEntry[Service]
 DOMAIN = "dashboard_share"
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 PANEL = "dashboard-share"
+PERIODS = ("5minute", "hour", "day", "week", "month", "year")
 FILES = {
     "guest": "text/html",
     "icon.png": "image/png",
@@ -41,6 +51,14 @@ FILES = {
     "language.js": "text/javascript",
     "languages.json": "application/json",
 }
+
+
+def milliseconds(row):
+    """Convert times of a statistics row like Core's own endpoint."""
+    for key in ("start", "end", "last_reset"):
+        if row.get(key) is not None:
+            row[key] = int(row[key] * 1000)
+    return row
 
 
 class Lovelace:
@@ -169,14 +187,154 @@ class Lovelace:
             if eid in entities
         }
 
-    async def forecast(self, eid, kind):
-        data = await self.hass.services.async_call(
-            "weather",
-            "get_forecasts",
-            {"entity_id": eid, "type": kind},
-            blocking=True,
-            return_response=True,
+    async def statistics(self, entities, request):
+        """Read monthly and yearly values. The caller has approved every entity."""
+        check("recorder" in self.hass.config.components, "entity_missing", 404)
+        import voluptuous as vol
+        from homeassistant.components.recorder import statistics
+        from homeassistant.components.recorder.util import PERIOD_SCHEMA, resolve_period
+        from homeassistant.components.recorder.websocket_api import UNIT_SCHEMA
+        from homeassistant.helpers.recorder import get_instance
+
+        kind = request.get("kind")
+        if kind == "metadata":
+            return await statistics.async_list_statistic_ids(self.hass, set(entities))
+        types = request.get("types")
+        known = ("change", "last_reset", "max", "mean", "min", "state", "sum")
+        check(
+            types is None or isinstance(types, list) and all(t in known for t in types)
         )
+        run = get_instance(self.hass).async_add_executor_job
+        try:
+            units = UNIT_SCHEMA(request.get("units") or {})
+            if kind == "period":
+                keys = ("calendar", "fixed_period", "rolling_window")
+                period = PERIOD_SCHEMA({k: request[k] for k in keys if k in request})
+                check(len(entities) == 1 and period)
+                query = partial(
+                    statistics.statistic_during_period,
+                    self.hass,
+                    *resolve_period(period),
+                    entities[0],
+                    set(types or ()) - {"last_reset", "state", "sum"},
+                    units=units,
+                )
+                return await run(query)
+            check(kind == "series" and request.get("period") in PERIODS)
+            start, end = (
+                dt_util.parse_datetime(string(request.get(key) or ""))
+                for key in ("start_time", "end_time")
+            )
+            check(start is not None)
+            query = partial(
+                statistics.statistics_during_period,
+                self.hass,
+                dt_util.as_utc(start),
+                dt_util.as_utc(end) if end else None,
+                period=request["period"],
+                units=units,
+                types=set(types or known),
+            )
+
+            def read():
+                rows = {}
+                for eid in entities:
+                    # Entity by entity, so that years of hourly values never pile up.
+                    if found := query(statistic_ids={eid}).get(eid):
+                        rows[eid] = [milliseconds(row) for row in found[-4000:]]
+                return rows
+
+            return await run(read)
+        except (vol.Invalid, HomeAssistantError, OverflowError, ValueError) as exc:
+            raise Denied("invalid_input", 400) from exc
+
+    def camera(self, eid):
+        from homeassistant.components.camera.helper import get_camera_from_entity_id
+
+        try:
+            return get_camera_from_entity_id(self.hass, eid)
+        except HomeAssistantError as exc:
+            raise Denied("entity_missing", 404) from exc
+
+    async def picture(self, eid, width=None, height=None):
+        from homeassistant.components.camera import async_get_image
+
+        try:
+            return await async_get_image(self.hass, eid, width=width, height=height)
+        except HomeAssistantError as exc:
+            raise Denied("entity_missing", 404) from exc
+
+    def camera_info(self, eid):
+        found = self.camera(eid).camera_capabilities
+        return {
+            # HLS would hand out a Home Assistant link that outlives the session.
+            "frontend_stream_types": [
+                kind for kind in found.frontend_stream_types if kind == "web_rtc"
+            ],
+            "two_way_audio": getattr(found, "two_way_audio", False),
+        }
+
+    def camera_config(self, eid):
+        config = self.camera(eid).async_get_webrtc_client_configuration()
+        return config.to_frontend_dict()
+
+    def camera_offer(self, eid, offer, session, send):
+        """Start a live view. Return the function that ends it."""
+        camera = self.camera(eid)
+
+        def relay(message):
+            data = message.as_dict()
+            if data["type"] == "error":
+                # The reason can name addresses or passwords. Keep it in Core.
+                data = {"type": "error", "code": "webrtc_offer_failed"}
+            send(data)
+
+        async def negotiate():
+            try:
+                await camera.async_handle_async_webrtc_offer(offer, session, relay)
+            except Exception as err:
+                send({"type": "error", "code": "webrtc_offer_failed"})
+                if not isinstance(err, HomeAssistantError):
+                    raise
+
+        task = self.hass.async_create_background_task(
+            negotiate(), f"{DOMAIN} live view"
+        )
+
+        def end():
+            task.cancel()
+            # Core 2026.5 raises if the offer has not reached go2rtc yet. One failing
+            # camera must not keep the other live views open.
+            with suppress(Exception):
+                camera.close_webrtc_session(session)
+
+        return end
+
+    async def camera_candidate(self, eid, session, candidate):
+        from webrtc_models import RTCIceCandidateInit
+
+        try:
+            candidate = RTCIceCandidateInit.from_dict(candidate)
+        except (AttributeError, LookupError, TypeError, ValueError) as exc:
+            raise Denied("invalid_input", 400) from exc
+        try:
+            await self.camera(eid).async_on_webrtc_candidate(session, candidate)
+        except HomeAssistantError as exc:
+            raise Denied("entity_missing", 404) from exc
+
+    async def forecast(self, eid, kind):
+        try:
+            async with asyncio.timeout(10):
+                data = await self.hass.services.async_call(
+                    "weather",
+                    "get_forecasts",
+                    {"entity_id": eid, "type": kind},
+                    blocking=True,
+                    return_response=True,
+                )
+        except Exception:
+            # A failing or slow weather service must not end the guest session.
+            return []
         return (data or {}).get(eid, {}).get("forecast", [])
 
     async def control(self, domain, action, payload):
@@ -260,6 +418,22 @@ class GuestView(ShareView):
     requires_auth = False
 
 
+class PictureView(HomeAssistantView):
+    """Still pictures for approved cameras. The link carries its own signature."""
+
+    url = BASE + "/camera/{entity_id}"
+    name = "api:dashboard_share:camera"
+    requires_auth = False
+
+    def __init__(self, hass):
+        self.hass = hass
+
+    async def get(self, request, entity_id):
+        entries = self.hass.config_entries.async_loaded_entries(DOMAIN)
+        service = entries[0].runtime_data if len(entries) == 1 else None
+        return await picture(request, service)
+
+
 class Asset(HomeAssistantView):
     requires_auth = False
 
@@ -287,6 +461,7 @@ async def async_setup(hass, config):
     catalogs = await hass.async_add_executor_job(load_catalogs)
     hass.http.register_view(AdminView(hass, catalogs))
     hass.http.register_view(GuestView(hass, catalogs))
+    hass.http.register_view(PictureView(hass))
     for name in FILES:
         if name == "icon.png":
             path = Path(__file__).parent / "brand" / name
@@ -327,7 +502,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ShareEntry) -> bool:
         webcomponent_name="dashboard-share-admin",
         sidebar_title="Dashboard Share",
         sidebar_icon="mdi:account-key-outline",
-        module_url=f"{BASE}/admin.js?v=10",
+        module_url=f"{BASE}/admin.js?v=11",
         require_admin=True,
     )
     entry.runtime_data = Service(
@@ -344,6 +519,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ShareEntry) -> bool:
     service = entry.runtime_data
     service.running = False
     service.sessions.tokens.clear()
+    service.live.prune(())
     async with service.lock:
         frontend.async_remove_panel(hass, PANEL)
     return True

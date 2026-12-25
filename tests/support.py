@@ -17,7 +17,7 @@ pkg = types.ModuleType("share")
 pkg.__path__ = [str(ROOT)]
 sys.modules["share"] = pkg
 
-from share.http_api import BASE, HEADERS, PANEL_CSP, respond  # noqa: E402
+from share.http_api import BASE, HEADERS, PANEL_CSP, picture, respond  # noqa: E402
 from share.i18n import load_catalogs, public_catalogs  # noqa: E402
 from share.service import Service  # noqa: E402
 
@@ -108,6 +108,37 @@ class Source:
     async def history(self, entities):
         return {eid: [{"lu": NOW.timestamp(), "s": "20"}] for eid in entities}
 
+    async def statistics(self, entities, request):
+        if request.get("kind") == "period":
+            return {"change": 153.0}
+        if request.get("kind") == "metadata":
+            return [
+                {"statistic_id": eid, "statistics_unit_of_measurement": "kWh"}
+                for eid in entities
+            ]
+        return {eid: [{"start": 0, "end": 1, "change": 153.0}] for eid in entities}
+
+    def camera_info(self, eid):
+        return {"frontend_stream_types": ["web_rtc"], "two_way_audio": True}
+
+    def camera_config(self, eid):
+        return {"configuration": {"iceServers": []}, "getCandidatesUpfront": True}
+
+    def camera_offer(self, eid, offer, session, send):
+        self.offer = offer
+        self.running = {*getattr(self, "running", ()), session}
+        send({"type": "answer", "answer": "answer for " + eid})
+        return lambda: self.running.remove(session)
+
+    async def camera_candidate(self, *args):
+        self.candidates = [*getattr(self, "candidates", ()), args]
+
+    async def picture(self, eid, **size):
+        self.size = size
+        return SimpleNamespace(
+            content=(ROOT / "brand" / "icon.png").read_bytes(), content_type="image/png"
+        )
+
     async def control(self, *args):
         self.called = args
 
@@ -175,6 +206,10 @@ def app(service, admin=False):
     async def icon(_):
         return web.FileResponse(ROOT / "brand" / "icon.png", headers=HEADERS)
 
+    async def camera(request):
+        return await picture(request, service)
+
+    test.router.add_get(BASE + "/camera/{entity_id}", camera)
     test.router.add_get(BASE + "/icon.png", icon)
     test.router.add_post(BASE + "/admin", request)
     test.router.add_post(BASE + "/session", request)

@@ -3,10 +3,23 @@
 import asyncio
 import hmac
 import json
+import re
 import secrets
+from collections import defaultdict
+from functools import partial
 
 from . import boards, links, native
-from .access import Sessions, check, password_hash, string, validate_rules
+from .access import Denied, Sessions, check, password_hash, string, validate_rules
+from .live import MAX_STREAMS, Live
+
+CAMERA = (
+    "camera_info",
+    "camera_config",
+    "camera_offer",
+    "camera_candidate",
+    "camera_events",
+    "camera_close",
+)
 
 
 class Service:
@@ -17,9 +30,14 @@ class Service:
         self.now = now
         self.executor = executor
         self.sessions = Sessions()
+        self.live = Live()
         self.revision_key = secrets.token_bytes(32)
         self.lock = asyncio.Lock()
         self.hash_lock = asyncio.Lock()
+        # Statistics use two of Core's four database threads. Pictures can start an
+        # encoder each, so every account loads eight at a time.
+        self.reads = asyncio.Semaphore(2)
+        self.pictures = defaultdict(partial(asyncio.Semaphore, 8))
         self.running = True
 
     async def hash(self, password, salt=None):
@@ -37,6 +55,7 @@ class Service:
         self.accounts = updated
         if revoke:
             self.sessions.revoke(user)
+            self.live.prune(self.sessions.tokens)
 
     async def admin(self, data):
         op = data.get("op")
@@ -182,11 +201,127 @@ class Service:
         saved = account["password"] if account else self.sessions.dummy
         digest = await self.hash(password, saved["salt"])
         check(self.running and account is self.accounts.get(user), status=403)
-        return {"token": self.sessions.issue(account, self.now(), digest)}
+        token = self.sessions.issue(account, self.now(), digest)
+        self.live.prune(self.sessions.tokens)
+        return {"token": token}
 
     def authorized(self, token):
         check(self.running, status=503)
-        return self.sessions.authorize(token, self.accounts, self.now())
+        try:
+            return self.sessions.authorize(token, self.accounts, self.now())
+        except Denied:
+            self.live.prune(self.sessions.tokens)
+            raise
+
+    async def scope(self, token, board, right):
+        """Recheck session, dashboard and right. Return what the guest may name."""
+        async with self.lock:
+            grant = self.authorized(token)["grants"].get(string(board), {})
+            check(
+                grant.get("native") is True
+                and grant.get(right) is True
+                and board in self.source.catalog(),
+                "forbidden",
+                403,
+            )
+            config, _ = boards.scoped(await self.source.load(board), grant)
+            refs = boards.references(
+                boards.guest_cards(config, grant.get("fp2") is True)
+            )
+            self.authorized(token)
+            return grant, refs.keys() & set(grant["entities"])
+
+    async def slow(self, slots, token, read):
+        """Read outside the lock shared by all guests, but only a few at a time.
+
+        A read goes on when the guest hangs up, so it keeps its slot until it ends.
+        """
+
+        async def run():
+            self.authorized(token)
+            return await read()
+
+        def ended(task):
+            slots.release()
+            # Nobody may be left to hear about a failure.
+            if not task.cancelled():
+                task.exception()
+
+        await slots.acquire()
+        task = asyncio.ensure_future(run())
+        task.add_done_callback(ended)
+        await asyncio.wait([task])
+        self.authorized(token)
+        return task.result()
+
+    async def statistics(self, data, token):
+        _, allowed = await self.scope(token, data.get("board"), "statistics")
+        requested = data.get("entities")
+        check(
+            isinstance(requested, list)
+            and 1 <= len(requested) <= 4
+            and all(isinstance(eid, str) and eid in allowed for eid in requested),
+            "forbidden",
+            403,
+        )
+        read = partial(self.source.statistics, requested, data)
+        return {"result": await self.slow(self.reads, token, read)}
+
+    async def picture(self, eid, query):
+        """Return a still picture. The signed link stands in for the session."""
+        token, board = self.live.opens(eid, query)
+        _, allowed = await self.scope(token, board, "camera")
+        check(eid in allowed, "forbidden", 403)
+        size = {
+            key: int(query[key])
+            for key in ("width", "height")
+            if re.fullmatch("[1-9][0-9]{0,2}|[1-3][0-9]{3}", query.get(key, ""))
+        }
+        slots = self.pictures[self.authorized(token)["username"]]
+        return await self.slow(slots, token, partial(self.source.picture, eid, **size))
+
+    async def camera(self, op, data, token):
+        """Relay the WebRTC setup for approved cameras."""
+        board = data.get("board")
+        grant, allowed = await self.scope(token, board, "camera")
+        if op == "camera_events":
+            sessions = data.get("sessions")
+            check(isinstance(sessions, list) and len(sessions) <= MAX_STREAMS)
+            check(all(isinstance(session, str) for session in sessions))
+            events = await self.live.events(token, board, allowed, sessions)
+            self.authorized(token)
+            return {"events": events}
+        session = data.get("session")
+        if op == "camera_close":
+            self.live.own(token, session)
+            self.live.end(session)
+            return {}
+        eid = string(data.get("entity"), 256)
+        check(eid.startswith("camera.") and eid in allowed, "forbidden", 403)
+        info = self.source.camera_info(eid)
+        if op == "camera_info":
+            # Only a guest with control may talk through a camera.
+            info["two_way_audio"] = info["two_way_audio"] and grant["control"]
+            return info
+        check(info["frontend_stream_types"], "no_live_view")
+        if op == "camera_config":
+            return self.source.camera_config(eid)
+        if op == "camera_offer":
+            offer = native.clean_offer(string(data.get("offer"), 60000))
+            if not grant["control"]:
+                offer = native.receive_only(offer)
+            session = self.live.open(token, board, eid)
+            stream = self.live.own(token, session)
+            stream.close = self.source.camera_offer(
+                eid, offer, session, stream.events.append
+            )
+            return {"session": session}
+        check(self.live.own(token, session).entity == eid, "forbidden", 403)
+        candidate = data.get("candidate")
+        check(isinstance(candidate, dict))
+        if native.outside(string(candidate.get("candidate"), 1000)):
+            await self.source.camera_candidate(eid, session, candidate)
+        return {}
 
     async def guest(self, data, token, remote):
         op = data.get("op")
@@ -194,8 +329,13 @@ class Service:
             return await self.login(data, remote)
         if op == "logout":
             self.sessions.tokens.pop(token, None)
+            self.live.prune(self.sessions.tokens)
             return {}
         self.authorized(token)
+        if op == "statistics":
+            return await self.statistics(data, token)
+        if op in CAMERA:
+            return await self.camera(op, data, token)
         async with self.lock:
             user = self.authorized(token)
             grants = user["grants"]
@@ -235,7 +375,12 @@ class Service:
                 self.authorized(token)
                 states = {
                     eid: native.compressed(
-                        state, grant["details"], grant.get("attributes", {}).get(eid)
+                        state,
+                        grant["details"],
+                        grant.get("attributes", {}).get(eid),
+                        self.live.link(token, key, eid)
+                        if grant.get("camera") is True and eid.startswith("camera.")
+                        else None,
                     )
                     for eid in ids
                     if eid in refs and (state := self.source.state(eid)) is not None
@@ -254,6 +399,8 @@ class Service:
                     "edit": mode,
                     "control": grant["control"],
                     "history": grant["history"],
+                    "statistics": grant.get("statistics") is True,
+                    "camera": grant.get("camera") is True,
                     "revision": revision,
                 }
             if op == "history":

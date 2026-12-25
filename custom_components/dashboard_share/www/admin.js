@@ -147,7 +147,7 @@ class ShareAdmin extends HTMLElement {
       row.append(head,schedule);
       for (const [key,g] of Object.entries(user.grants)) {
         const summary = node("p", [this.catalog[key]?.title || t("removed"),g.tabs?g.tabs.map(id=>id.slice(id.indexOf(":")+1)).join(", "):t("whole"),t("entities",{count:g.entities.length}),
-          g.fp2?t("fp2_enabled"):"",g.native?modes[g.edit]:t("approval"),g.details?t("details"):t("no_details"),g.control?t("controls"):"",g.history?t("history"):""].filter(Boolean).join(" · "));
+          g.fp2?t("fp2_enabled"):"",g.native?modes[g.edit]:t("approval"),g.details?t("details"):t("no_details"),g.control?t("controls"):"",g.history?t("history"):"",g.statistics?t("statistics"):"",g.camera?t("cameras"):""].filter(Boolean).join(" · "));
         summary.prepend(icon("view-dashboard-outline"));
         row.append(summary);
       }
@@ -322,7 +322,7 @@ class ShareAdmin extends HTMLElement {
         const ids = new Set((old?.entities || []).filter(id=>available.has(id)));
         const attributes=Object.fromEntries(data.items.map(item=>[item.entity,
           new Set((old?.attributes?.[item.entity]||[]).filter(key=>item.attributes.includes(key)))]));
-        const grant = {fp2:!!old?.fp2 && data.fp2,tabs:old && !old.tabs ? null : tabs,attributes,edit:old?.edit==="original"?"original":"none",native:!!old?.native,history:!!old?.history,control:!!old?.control,details:old?.details || false,ids};
+        const grant = {fp2:!!old?.fp2 && data.fp2,tabs:old && !old.tabs ? null : tabs,attributes,edit:old?.edit==="original"?"original":"none",native:!!old?.native,history:!!old?.history,statistics:!!old?.statistics,camera:!!old?.camera,control:!!old?.control,details:old?.details || false,ids};
         grants.set(key,grant);
         const access = node("label",t("edit_right"));
         const mode = document.createElement("select");
@@ -378,6 +378,8 @@ class ShareAdmin extends HTMLElement {
         const rights = node("div","");
         rights.append(node("h3",t("extras")),access,hint,
           tick(t("allow_history"),grant.history,v=>grant.history=v),
+          tick(t("allow_statistics"),grant.statistics,v=>grant.statistics=v),
+          tick(t("allow_camera"),grant.camera,v=>grant.camera=v),
           tick(t("allow_controls"),grant.control,v=>grant.control=v),
           tick(t("allow_details"),grant.details,v=>grant.details=v));
         if (old && old.entities.length!==ids.size) choices.append(node("p",t("missing_entities")));
@@ -457,7 +459,7 @@ class ShareAdmin extends HTMLElement {
       }
       const body = {op:"save",version:user?.version, ...Object.fromEntries(new FormData(form)),
         minutes:Number(fields.minutes.value)||60,permanent:fields.permanent.checked,active:fields.active.checked,days:[...selected].sort(),
-        grants:Object.fromEntries([...grants].map(([key,g])=>[key,{...(g.tabs?{tabs:[...g.tabs]}:{whole:true}),native:g.native,fp2:!!g.fp2,history:g.history,control:g.control,details:g.details,edit:g.edit,attributes:Object.fromEntries([...g.ids].filter(id=>g.attributes[id].size).map(id=>[id,[...g.attributes[id]]])),entities:[...g.ids]}]))};
+        grants:Object.fromEntries([...grants].map(([key,g])=>[key,{...(g.tabs?{tabs:[...g.tabs]}:{whole:true}),native:g.native,fp2:!!g.fp2,history:g.history,statistics:g.statistics,camera:g.camera,control:g.control,details:g.details,edit:g.edit,attributes:Object.fromEntries([...g.ids].filter(id=>g.attributes[id].size).map(id=>[id,[...g.attributes[id]]])),entities:[...g.ids]}]))};
       const submit = form.querySelector("[type=submit]");
       submit.disabled = true;
       if (await this.api(body)) await this.list(!body.active ? t("inactive") : user ? t("saved") : t("created"));

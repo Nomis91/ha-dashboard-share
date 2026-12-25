@@ -2,11 +2,12 @@
 
 import asyncio
 import os
+from types import SimpleNamespace
 
 from aiohttp import web
 from aiohttp.test_utils import TestServer
 from playwright.async_api import async_playwright, expect
-from support import BASE, PASSWORD, app, fixture
+from support import BASE, NOW, PASSWORD, app, fixture
 
 
 async def admin_page(request):
@@ -30,6 +31,61 @@ async def admin_page(request):
       </script>
     """,
     )
+
+
+# A second browser page plays the camera. No picture leaves the test.
+CAMERA = """async offer => {
+  const canvas = new OffscreenCanvas(320, 180);
+  const context = canvas.getContext("2d");
+  const track = new MediaStreamTrackGenerator({kind: "video"});
+  const writer = track.writable.getWriter();
+  setInterval(() => {
+    context.fillRect(0, 0, 320, Date.now() % 180);
+    writer.write(new VideoFrame(canvas, {timestamp: performance.now() * 1000}));
+  }, 50);
+  const peer = window.camera = new RTCPeerConnection();
+  await peer.setRemoteDescription({type: "offer", sdp: offer});
+  for (const media of peer.getTransceivers()) {
+    if (media.receiver.track.kind !== "video") continue;
+    media.direction = "sendonly";
+    await media.sender.replaceTrack(track);
+  }
+  const found = new Promise(done => peer.onicecandidate = done);
+  await peer.setLocalDescription(await peer.createAnswer());
+  await found;
+  return peer.localDescription.sdp;
+}"""
+
+
+async def check_cameras(source, page, frame):
+    """Open standard cards with a picture, a live view and a monthly value."""
+    tasks = set()
+    running = set()
+
+    def camera_offer(eid, offer, session, send):
+        async def answer():
+            send({"type": "answer", "answer": await page.evaluate(CAMERA, offer)})
+
+        running.add(session)
+        task = asyncio.create_task(answer())
+        tasks.add(task)
+        task.add_done_callback(tasks.discard)
+        return lambda: running.remove(session)
+
+    source.camera_offer = camera_offer
+    await frame.get_by_role("tab", name="Cameras").click()
+    await expect(frame.locator("hui-statistic-card")).to_contain_text("153")
+    await expect(frame.locator("hui-image img")).to_have_js_property(
+        "naturalWidth", 256
+    )
+    video = frame.locator("ha-web-rtc-player video")
+    await expect(video).to_have_js_property("videoWidth", 320, timeout=15000)
+    assert len(running) == 1, running
+    await frame.get_by_role("tab", name="Second").click()
+    await expect(video).to_have_count(0)
+    async with asyncio.timeout(5):
+        while running:
+            await asyncio.sleep(0.1)
 
 
 async def check_save_position(page):
@@ -80,11 +136,44 @@ async def main():
             ],
         }
     )
+    service.source.config["views"].append(
+        {
+            "title": "Cameras",
+            "cards": [
+                {"type": "picture-entity", "entity": "camera.door"},
+                {
+                    "type": "picture-entity",
+                    "entity": "camera.door",
+                    "camera_view": "live",
+                },
+                {
+                    "type": "statistic",
+                    "entity": "sensor.heating",
+                    "stat_type": "change",
+                    "period": {"calendar": {"period": "month"}},
+                },
+            ],
+        }
+    )
+    for eid, name, features in (
+        ("camera.door", "Haustür", 2),
+        ("sensor.heating", "Heizung", 0),
+    ):
+        service.source.states[eid] = SimpleNamespace(
+            entity_id=eid,
+            state="on",
+            last_updated=NOW,
+            last_changed=NOW,
+            attributes={"friendly_name": name, "supported_features": features},
+        )
     test = app(service, admin=True)
     test.router.add_get("/", admin_page)
     async with TestServer(test, host="127.0.0.1") as server, async_playwright() as pw:
         browser = await pw.chromium.launch(
-            channel=os.getenv("BROWSER_CHANNEL"), headless=True
+            channel=os.getenv("BROWSER_CHANNEL"),
+            headless=True,
+            # Both ends of the live view run in this browser.
+            args=["--disable-features=WebRtcHideLocalIpsWithMdns"],
         )
         page = await browser.new_page(viewport={"width": 1070, "height": 920})
         page.set_default_timeout(6000)
@@ -133,12 +222,15 @@ async def main():
         await expect(page.get_by_text("Auswahl aufheben")).to_be_visible()
         await page.get_by_text("Vollständige Lovelace-Konfiguration freigeben").click()
         await page.get_by_text("Schalten und Lichtsteuerung", exact=False).click()
+        await page.get_by_text("Kameras mit Bild", exact=False).click()
+        await page.get_by_text("Monats- und Jahreswerte", exact=False).click()
         await page.locator("select").select_option("original")
         await page.get_by_text("Entitäten anklickbar", exact=False).click()
         await check_save_position(page)
         await page.locator("[type=submit]").click()
         await expect(page.locator(".save-action")).to_have_count(0)
         await expect(page.get_by_text("Sperren")).to_be_visible()
+        await expect(page.get_by_text("Monatswerte · Kameras")).to_be_visible()
         await expect(page.get_by_text("Link kopieren")).to_have_count(4)
         await expect(
             page.get_by_text("Freigabe gespeichert.", exact=False)
@@ -198,6 +290,16 @@ async def main():
         await guest.locator("#lang").select_option("de")
         await expect(guest.locator("#login button")).to_have_text("Anmelden")
 
+        rest = []
+        guest.on(
+            "request",
+            lambda r: (
+                rest.append(r.url)
+                if "/api/" in r.url and BASE + "/" not in r.url
+                else None
+            ),
+        )
+
         async def sign_in(locale):
             await guest.goto(str(server.make_url(BASE + "/guest?lang=" + locale)))
             await guest.locator("[name=username]").fill("gast")
@@ -227,6 +329,20 @@ async def main():
             await frame.get_by_text("Custom works").click()
             await expect(guest.locator("dialog")).to_be_hidden()
             await expect(guest.locator("#status")).to_be_empty()
+            assert await guest.frames[1].evaluate(
+                """document.querySelector("home-assistant").hass
+                .callApi("GET", "states").then(() => false, () => true)"""
+            )
+            assert not rest, rest
+            # Like Core, name the start of saved states. Live ones have none.
+            saved = await guest.frames[1].evaluate(
+                """start_time => new Promise(done =>
+                document.querySelector("home-assistant").hass.connection
+                .subscribeMessage(done, {type: "history/stream", start_time,
+                    entity_ids: ["sensor.room"]}))""",
+                NOW.isoformat(),
+            )
+            assert saved.get("start_time") == NOW.timestamp(), saved
             clicked = await frame.locator("demo-test").get_attribute("data-clicked")
             assert clicked == ("true" if locale == "de" else None)
             return frame
@@ -244,6 +360,7 @@ async def main():
         await frame.get_by_role("button", name="Schließen").first.click()
         await frame.get_by_role("tab", name="Second").click()
         await expect(frame.get_by_text("Hello Lovelace 23.5")).to_be_visible()
+        await check_cameras(service.source, page, frame)
         assert BASE + "/guest" in guest.url
         await guest.locator("#options").click()
         await expect(guest.get_by_text("Umbenennen")).to_be_visible()
@@ -293,7 +410,7 @@ async def main():
         assert not errors, errors
         await browser.close()
         print(
-            "DE/EN admin and guest, native Lovelace, custom resource, details, navigation, revocation passed."
+            "DE/EN admin and guest, native Lovelace, custom resource, cameras, statistics, details, navigation, revocation passed."
         )
 
 

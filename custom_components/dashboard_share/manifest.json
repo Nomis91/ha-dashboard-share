@@ -1,7 +1,7 @@
 {
   "domain": "dashboard_share",
   "name": "Dashboard Share",
-  "after_dependencies": ["cloud", "hassio", "recorder"],
+  "after_dependencies": ["camera", "cloud", "hassio", "recorder"],
   "categories": ["security_safety.locks_access"],
   "codeowners": ["@Nomis91"],
   "config_flow": true,

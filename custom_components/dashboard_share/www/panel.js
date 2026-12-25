@@ -52,7 +52,10 @@ const config = {
 };
 const user = {id:"guest",name:t("guest"),is_admin:false,is_owner:false,credentials:[],
   mfa_modules:[],is_active:true,system_generated:false};
-const auth = {data:{hassUrl:location.origin,access_token:"",expires:Date.now()+86400000},accessToken:"",expired:false};
+// Home Assistant counts a request with an empty token as a failed login and may ban
+// the address. Reject REST calls of cards and dialogs before they leave the browser.
+const auth = {data:{hassUrl:location.origin,access_token:"",expires:0},accessToken:"",expired:true,
+  refreshAccessToken:async()=>unsupported("REST")};
 const userData = {language:locale,showAdvanced:false,default_panel:path};
 function unsupported(type) {
   throw Object.assign(new Error(t("unsupported_op")+" · "+type),{code:"unauthorized"});
@@ -82,6 +85,38 @@ async function historyData(msg) {
     result[id]=result[id].filter(r=>r.lu>=start && r.lu<=end);
   return result;
 }
+// One request waits for the answers of all live views on the page.
+const live=new Map();
+let listening=false;
+async function listen() {
+  if(listening) return;
+  listening=true;
+  for(let failed=0;live.size && failed<5;){
+    const next=await fetchData("camera_events",{sessions:[...live.keys()]});
+    failed=next?0:failed+1;
+    if(!next) await new Promise(done=>setTimeout(done,2000));
+    for(const [session,events] of Object.entries(next?.events||{})) for(const event of events) {
+      live.get(session)?.(event.type==="error"?{...event,message:t("no_live")}:event);
+      if(event.type==="error") live.delete(session);
+    }
+  }
+  listening=false;
+}
+async function camera(msg,op,args={}) {
+  if(!initial.camera||!Object.hasOwn(states,msg.entity_id)) return unsupported(msg.type);
+  return await fetchData("camera_"+op,{entity:msg.entity_id,...args}) ?? unsupported(msg.type);
+}
+async function statistics(msg,kind,ids) {
+  const entities=(ids||[]).filter(id=>Object.hasOwn(states,id));
+  if(!initial.statistics||!entities.length) return unsupported(msg.type);
+  const parts=[];
+  for(let i=0;i<entities.length;i+=4){
+    const data=await fetchData("statistics",{...msg,kind,entities:entities.slice(i,i+4)});
+    if(!data) return unsupported(msg.type);
+    parts.push(data.result);
+  }
+  return kind==="metadata"?parts.flat():Object.assign({},...parts);
+}
 const conn = {
   connected:true,haVersion:initial.version,options:{auth},
   addEventListener:empty,removeEventListener:empty,suspendReconnectUntil:empty,
@@ -108,7 +143,7 @@ const conn = {
       }
       case "history/stream":{
         const past=await historyData(msg);
-        callback({states:past,end_time:Date.now()/1000});
+        callback({states:past,start_time:Date.parse(msg.start_time)/1000,end_time:Date.now()/1000});
         if(msg.end_time || !initial.history) return empty;
         const update=changed=>{
           const values={};
@@ -118,6 +153,13 @@ const conn = {
         };
         historyListeners.add(update);
         return ()=>historyListeners.delete(update);
+      }
+      case "camera/webrtc/offer":{
+        const {session}=await camera(msg,"offer",{offer:msg.offer});
+        live.set(session,callback);
+        callback({type:"session",session_id:session});
+        listen();
+        return ()=>{if(live.delete(session)) fetchData("camera_close",{session})};
       }
       case "render_template":{
         if (typeof msg.template!=="string") return unsupported(msg.type);
@@ -154,6 +196,19 @@ const conn = {
       case "config/entity_registry/list": case "repairs/list_issues":
       case "config_entries/get": case "lovelace/dashboards/list": return [];
       case "history/history_during_period":return historyData(msg);
+      case "auth/sign_path":{
+        // Cards ask Home Assistant to sign the still picture. Use the guest link instead.
+        const id=/^\/api\/camera_proxy\/(camera\.\w+)$/.exec(msg.path)?.[1];
+        const picture=states[id]?.a.entity_picture;
+        return picture?{path:picture+"&t="+Date.now()}:unsupported(msg.type);
+      }
+      case "camera/capabilities": return camera(msg,"info");
+      case "camera/webrtc/get_client_config": return camera(msg,"config");
+      case "camera/webrtc/candidate":
+        return camera(msg,"candidate",{session:msg.session_id,candidate:msg.candidate});
+      case "recorder/statistic_during_period": return statistics(msg,"period",[msg.statistic_id]);
+      case "recorder/statistics_during_period": return statistics(msg,"series",msg.statistic_ids);
+      case "recorder/get_statistics_metadata": return statistics(msg,"metadata",msg.statistic_ids);
       case "recorder/info":return {recording:initial.history,migration_in_progress:false};
       case "call_service":{
         const args = {...msg.service_data};
