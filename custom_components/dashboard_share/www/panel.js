@@ -52,7 +52,10 @@ const config = {
 };
 const user = {id:"guest",name:t("guest"),is_admin:false,is_owner:false,credentials:[],
   mfa_modules:[],is_active:true,system_generated:false};
-const auth = {data:{hassUrl:location.origin,access_token:"",expires:Date.now()+86400000},accessToken:"",expired:false};
+// Home Assistant counts a request with an empty token as a failed login and may ban
+// the address. Reject REST calls of cards and dialogs before they leave the browser.
+const auth = {data:{hassUrl:location.origin,access_token:"",expires:0},accessToken:"",expired:true,
+  refreshAccessToken:async()=>unsupported("REST")};
 const userData = {language:locale,showAdvanced:false,default_panel:path};
 function unsupported(type) {
   throw Object.assign(new Error(t("unsupported_op")+" · "+type),{code:"unauthorized"});

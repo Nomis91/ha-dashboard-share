@@ -198,6 +198,16 @@ async def main():
         await guest.locator("#lang").select_option("de")
         await expect(guest.locator("#login button")).to_have_text("Anmelden")
 
+        rest = []
+        guest.on(
+            "request",
+            lambda r: (
+                rest.append(r.url)
+                if "/api/" in r.url and BASE + "/" not in r.url
+                else None
+            ),
+        )
+
         async def sign_in(locale):
             await guest.goto(str(server.make_url(BASE + "/guest?lang=" + locale)))
             await guest.locator("[name=username]").fill("gast")
@@ -227,6 +237,11 @@ async def main():
             await frame.get_by_text("Custom works").click()
             await expect(guest.locator("dialog")).to_be_hidden()
             await expect(guest.locator("#status")).to_be_empty()
+            assert await guest.frames[1].evaluate(
+                """document.querySelector("home-assistant").hass
+                .callApi("GET", "states").then(() => false, () => true)"""
+            )
+            assert not rest, rest
             clicked = await frame.locator("demo-test").get_attribute("data-clicked")
             assert clicked == ("true" if locale == "de" else None)
             return frame
