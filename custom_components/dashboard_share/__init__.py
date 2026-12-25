@@ -170,13 +170,18 @@ class Lovelace:
         }
 
     async def forecast(self, eid, kind):
-        data = await self.hass.services.async_call(
-            "weather",
-            "get_forecasts",
-            {"entity_id": eid, "type": kind},
-            blocking=True,
-            return_response=True,
-        )
+        try:
+            async with asyncio.timeout(10):
+                data = await self.hass.services.async_call(
+                    "weather",
+                    "get_forecasts",
+                    {"entity_id": eid, "type": kind},
+                    blocking=True,
+                    return_response=True,
+                )
+        except Exception:
+            # A failing or slow weather service must not end the guest session.
+            return []
         return (data or {}).get(eid, {}).get("forecast", [])
 
     async def control(self, domain, action, payload):

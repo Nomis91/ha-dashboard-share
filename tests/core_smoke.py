@@ -13,7 +13,7 @@ from homeassistant.auth.const import GROUP_ID_ADMIN
 from homeassistant.components.lovelace.const import LOVELACE_DATA
 from homeassistant.components.lovelace.dashboard import LovelaceStorage
 from homeassistant.const import __version__
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, SupportsResponse
 
 
 async def check_routes(hass, password):
@@ -96,12 +96,16 @@ async def run(folder):
                 "views": [
                     {
                         "title": "Test",
-                        "cards": [{"type": "tile", "entity": "sensor.test"}],
+                        "cards": [
+                            {"type": "tile", "entity": "sensor.test"},
+                            {"type": "weather-forecast", "entity": "weather.test"},
+                        ],
                     }
                 ]
             }
         )
         hass.states.async_set("sensor.test", "21")
+        hass.states.async_set("weather.test", "unavailable")
         service = entry.runtime_data
         password = secrets.token_urlsafe(16)
         await service.admin(
@@ -118,7 +122,7 @@ async def run(folder):
                 "days": list(range(7)),
                 "grants": {
                     "storage:test": {
-                        "entities": ["sensor.test"],
+                        "entities": ["sensor.test", "weather.test"],
                         "edit": "original",
                         "native": True,
                         "whole": True,
@@ -144,6 +148,28 @@ async def run(folder):
             "localhost",
         )
         assert "states" in history
+        forecast = await service.guest(
+            {
+                "op": "forecast",
+                "board": "storage:test",
+                "entity": "weather.test",
+                "kind": "daily",
+            },
+            login["token"],
+            "localhost",
+        )
+        assert forecast["forecast"] == [], forecast
+
+        async def broken(service_call):
+            raise KeyError("no session")
+
+        hass.services.async_register(
+            "weather",
+            "get_forecasts",
+            broken,
+            supports_response=SupportsResponse.ONLY,
+        )
+        assert await service.source.forecast("weather.test", "daily") == []
         assert native["app"].endswith(".js") and "sensor.test" in native["states"]
         data = await service.guest(
             {"op": "read", "board": "storage:test"}, login["token"], "localhost"
