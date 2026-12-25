@@ -334,6 +334,15 @@ async def main():
                 .callApi("GET", "states").then(() => false, () => true)"""
             )
             assert not rest, rest
+            # Like Core, name the start of saved states. Live ones have none.
+            saved = await guest.frames[1].evaluate(
+                """start_time => new Promise(done =>
+                document.querySelector("home-assistant").hass.connection
+                .subscribeMessage(done, {type: "history/stream", start_time,
+                    entity_ids: ["sensor.room"]}))""",
+                NOW.isoformat(),
+            )
+            assert saved.get("start_time") == NOW.timestamp(), saved
             clicked = await frame.locator("demo-test").get_attribute("data-clicked")
             assert clicked == ("true" if locale == "de" else None)
             return frame

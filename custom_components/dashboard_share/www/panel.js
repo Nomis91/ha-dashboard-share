@@ -143,7 +143,7 @@ const conn = {
       }
       case "history/stream":{
         const past=await historyData(msg);
-        callback({states:past,end_time:Date.now()/1000});
+        callback({states:past,start_time:Date.parse(msg.start_time)/1000,end_time:Date.now()/1000});
         if(msg.end_time || !initial.history) return empty;
         const update=changed=>{
           const values={};
