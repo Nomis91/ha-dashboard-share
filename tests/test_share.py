@@ -1,3 +1,4 @@
+import asyncio
 import unittest
 from datetime import timedelta
 from types import SimpleNamespace
@@ -406,6 +407,66 @@ class AccessTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(Denied):
                 await self.call("history", entities=invalid)
 
+    async def test_statistics_are_optional_and_scoped(self):
+        await self.setup_guest()
+        grant = self.s.accounts["gast"]["grants"]["house"]
+        self.assertFalse((await self.call("open"))["statistics"])
+        with self.assertRaises(Denied):
+            await self.call("statistics", entities=[TEMP])
+        # Shares saved before this right existed stay closed.
+        del grant["statistics"]
+        with self.assertRaises(Denied):
+            await self.call("statistics", entities=[TEMP])
+        grant["statistics"] = True
+        self.assertTrue((await self.call("open"))["statistics"])
+        data = await self.call("statistics", entities=[TEMP])
+        self.assertEqual(list(data["result"]), [TEMP])
+        for invalid in (None, TEMP, [], [None], [HIDDEN], [TEMP, HIDDEN], [TEMP] * 5):
+            with self.subTest(invalid=invalid), self.assertRaises(Denied):
+                await self.call("statistics", entities=invalid)
+        with self.assertRaises(Denied):
+            await self.call("statistics", entities=[TEMP], board="other")
+        self.s.source.config["views"][0]["sections"][0]["cards"].pop(0)
+        with self.assertRaises(Denied):
+            await self.call("statistics", entities=[TEMP])
+
+    async def test_long_reads_keep_other_guests_responsive(self):
+        await self.setup_guest()
+        self.s.accounts["gast"]["grants"]["house"]["statistics"] = True
+        started, finish = 0, asyncio.Event()
+
+        async def slow(entities, request):
+            nonlocal started
+            started += 1
+            await finish.wait()
+            return {}
+
+        async def settle():
+            async with asyncio.timeout(2):
+                self.assertIn(TEMP, (await self.call("update"))["states"])
+            await asyncio.sleep(0.05)
+
+        def read():
+            return asyncio.create_task(self.call("statistics", entities=[TEMP]))
+
+        self.s.source.statistics = slow
+        reads = [read() for _ in range(3)]
+        await settle()
+        self.assertEqual(started, 2)
+        # Hanging up does not stop a database read, so it does not make room either.
+        for task in reads[:2]:
+            task.cancel()
+        reads.append(read())
+        await settle()
+        self.assertEqual(started, 2)
+        await self.call("logout")
+        finish.set()
+        for task in reads[2:]:
+            with self.assertRaises(Denied):
+                await task
+        # Reads that were still waiting never reach the database.
+        self.assertEqual(started, 2)
+
     async def test_constrained_control(self):
         await self.setup_guest()
         self.s.accounts["gast"]["grants"]["house"]["control"] = True
@@ -517,6 +578,14 @@ class AccessTests(unittest.IsolatedAsyncioTestCase):
         self.s.now = lambda: NOW + timedelta(minutes=2)
         with self.assertRaises(Denied):
             await self.call("read")
+
+    async def test_right_validation(self):
+        for right in ("control", "history", "statistics"):
+            for value in (None, 1, "true"):
+                data = account()
+                data["grants"]["house"][right] = value
+                with self.subTest(right, value=value), self.assertRaises(Denied):
+                    await self.s.admin(data)
 
     async def test_grant_validation(self):
         for entity in (HIDDEN, "unknown.invalid"):

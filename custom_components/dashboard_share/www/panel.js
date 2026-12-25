@@ -72,7 +72,7 @@ async function historyData(msg) {
   const ids=(msg.entity_ids||[]).filter(id=>Object.hasOwn(states,id));
   if(!initial.history||!ids.length) return {};
   const result={};
-  for(let i=0;i<ids.length;i+=16){
+  for(let i=0;i<ids.length;i+=4){
     const data=await fetchData("history",{entities:ids.slice(i,i+16)});
     if(data?.states) Object.assign(result,data.states);
   }
@@ -81,6 +81,17 @@ async function historyData(msg) {
   for(const id of Object.keys(result))
     result[id]=result[id].filter(r=>r.lu>=start && r.lu<=end);
   return result;
+}
+async function statistics(msg,kind,ids) {
+  const entities=(ids||[]).filter(id=>Object.hasOwn(states,id));
+  if(!initial.statistics||!entities.length) return unsupported(msg.type);
+  const parts=[];
+  for(let i=0;i<entities.length;i+=16){
+    const data=await fetchData("statistics",{...msg,kind,entities:entities.slice(i,i+4)});
+    if(!data) return unsupported(msg.type);
+    parts.push(data.result);
+  }
+  return kind==="metadata"?parts.flat():Object.assign({},...parts);
 }
 const conn = {
   connected:true,haVersion:initial.version,options:{auth},
@@ -154,6 +165,9 @@ const conn = {
       case "config/entity_registry/list": case "repairs/list_issues":
       case "config_entries/get": case "lovelace/dashboards/list": return [];
       case "history/history_during_period":return historyData(msg);
+      case "recorder/statistic_during_period": return statistics(msg,"period",[msg.statistic_id]);
+      case "recorder/statistics_during_period": return statistics(msg,"series",msg.statistic_ids);
+      case "recorder/get_statistics_metadata": return statistics(msg,"metadata",msg.statistic_ids);
       case "recorder/info":return {recording:initial.history,migration_in_progress:false};
       case "call_service":{
         const args = {...msg.service_data};

@@ -20,7 +20,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from . import links
-from .access import Denied, check
+from .access import Denied, check, string
 from .http_api import BASE, HEADERS, PANEL_CSP, ShareEncoder, encode_response, respond
 from .i18n import load_catalogs, public_catalogs, translate
 from .service import Service
@@ -30,6 +30,7 @@ type ShareEntry = ConfigEntry[Service]
 DOMAIN = "dashboard_share"
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 PANEL = "dashboard-share"
+PERIODS = ("5minute", "hour", "day", "week", "month", "year")
 FILES = {
     "guest": "text/html",
     "icon.png": "image/png",
@@ -41,6 +42,14 @@ FILES = {
     "language.js": "text/javascript",
     "languages.json": "application/json",
 }
+
+
+def milliseconds(row):
+    """Convert times of a statistics row like Core's own endpoint."""
+    for key in ("start", "end", "last_reset"):
+        if row.get(key) is not None:
+            row[key] = int(row[key] * 1000)
+    return row
 
 
 class Lovelace:
@@ -168,6 +177,67 @@ class Lovelace:
             for eid, entries in rows.items()
             if eid in entities
         }
+
+    async def statistics(self, entities, request):
+        """Read monthly and yearly values. The caller has approved every entity."""
+        check("recorder" in self.hass.config.components, "entity_missing", 404)
+        import voluptuous as vol
+        from homeassistant.components.recorder import statistics
+        from homeassistant.components.recorder.util import PERIOD_SCHEMA, resolve_period
+        from homeassistant.components.recorder.websocket_api import UNIT_SCHEMA
+        from homeassistant.helpers.recorder import get_instance
+
+        kind = request.get("kind")
+        if kind == "metadata":
+            return await statistics.async_list_statistic_ids(self.hass, set(entities))
+        types = request.get("types")
+        known = ("change", "last_reset", "max", "mean", "min", "state", "sum")
+        check(
+            types is None or isinstance(types, list) and all(t in known for t in types)
+        )
+        run = get_instance(self.hass).async_add_executor_job
+        try:
+            units = UNIT_SCHEMA(request.get("units") or {})
+            if kind == "period":
+                keys = ("calendar", "fixed_period", "rolling_window")
+                period = PERIOD_SCHEMA({k: request[k] for k in keys if k in request})
+                check(len(entities) == 1 and period)
+                query = partial(
+                    statistics.statistic_during_period,
+                    self.hass,
+                    *resolve_period(period),
+                    entities[0],
+                    set(types or ()) - {"last_reset", "state", "sum"},
+                    units=units,
+                )
+                return await run(query)
+            check(kind == "series" and request.get("period") in PERIODS)
+            start, end = (
+                dt_util.parse_datetime(string(request.get(key) or ""))
+                for key in ("start_time", "end_time")
+            )
+            check(start is not None)
+            query = partial(
+                statistics.statistics_during_period,
+                self.hass,
+                dt_util.as_utc(start),
+                dt_util.as_utc(end) if end else None,
+                period=request["period"],
+                units=units,
+                types=set(types or known),
+            )
+
+            def read():
+                rows = {}
+                for eid in entities:
+                    # Entity by entity, so that years of hourly values never pile up.
+                    if found := query(statistic_ids={eid}).get(eid):
+                        rows[eid] = [milliseconds(row) for row in found[-4000:]]
+                return rows
+
+            return await run(read)
+        except (vol.Invalid, HomeAssistantError, OverflowError, ValueError) as exc:
+            raise Denied("invalid_input", 400) from exc
 
     async def forecast(self, eid, kind):
         try:

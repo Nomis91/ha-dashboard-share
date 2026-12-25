@@ -43,6 +43,8 @@ function button(text,fn) {
 function report() {
   $("#status").textContent=t("unsupported");
 }
+// The card shows the problem itself. Neither open the menu nor end the session.
+const quiet=["statistics"];
 async function request(op, body={}) {
   const seq=serial;
   try {
@@ -55,6 +57,7 @@ async function request(op, body={}) {
     if (seq!==serial) return null;
     if (response.ok) return data;
     if (op==="control" && response.status===403 && data.code==="forbidden") return null;
+    if (quiet.includes(op)) return null;
     const message=data.message||t("denied");
     if (!token) notice.textContent=message;
     else if (["control","rename","move","forecast","history"].includes(op)) {
@@ -62,7 +65,7 @@ async function request(op, body={}) {
       if (!menu.open) menu.showModal();
     } else reset(message);
   } catch {
-    if(seq===serial) reset(t("disconnected"));
+    if(seq===serial && !quiet.includes(op)) reset(t("disconnected"));
   }
   return null;
 }
@@ -129,7 +132,7 @@ async function select(key) {
   let notify;
   window.dashboardShare=win=>{
     if(win!==frame.contentWindow||seq!==serial) throw Error("Expired");
-    return {fetchData:(op,args)=>["history","forecast"].includes(op)?request(op,args):null,initial:structuredClone(live),locale:$("#lang").value,service:args=>request("control",args),
+    return {fetchData:(op,args)=>["history","forecast",...quiet].includes(op)?request(op,args):null,initial:structuredClone(live),locale:$("#lang").value,service:args=>request("control",args),
       subscribe:fn=>{notify=fn},report};
   };
   frame.src="/api/dashboard_share/panel.html";

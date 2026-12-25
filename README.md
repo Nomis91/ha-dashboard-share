@@ -71,6 +71,7 @@ Dashboard Share stellt ausgewählte Lovelace-Dashboards über eigene Gastkonten 
 | Zusätzliche Attribute | Unter jeder ausgewählten Entität kannst du einzelne zusätzliche Text- und Zahlenwerte für Widgets zulassen. Auch bei gesperrtem Detaildialog sind diese Werte sichtbar. Prüfe ihren Inhalt vorab. |
 | Details | Erlaubt den regulären HA-Detaildialog. Bei ausgeschalteten Details sperrt die Integration die Standarddialoge und hält zusätzliche Detailfelder zurück. Bereits für die Darstellung gelieferte Werte bleiben einsehbar. |
 | Verlauf | Bei aktivem Recorder bis zu 24 Stunden Zustandsverlauf je ausgewählter Entität, auch für Zeiten vor der Anmeldung. Maximal 4.000 Einträge pro Entität. |
+| Monats- und Jahreswerte | Langzeitstatistik je ausgewählter Entität für die Karten `statistic` und `statistics-graph`, auch für Zeiten vor der Anmeldung. Maximal 4.000 Einträge pro Entität. |
 | Steuerung | Erlaubt das Schalten von Licht, Steckdosen, Ventilatoren und booleschen Helfern sowie ausgewählte Lichtparameter, Zahlen- und Auswahlhelfer. Aktionen zielen jeweils auf eine freigegebene Entität. |
 | Original bearbeiten | Bei Storage-Dashboards dürfen Gäste ausgewählte ✎-Karten umbenennen und direkt benachbarte freigegebene Karten in derselben Liste tauschen. Das betrifft alle Benutzer. Unterstützt werden eindeutige Karten der Typen `tile`, `entity`, `button`, `gauge`, `sensor` und `light`. |
 
@@ -78,7 +79,7 @@ Sichere vor Schreibfreigaben die Originalkonfiguration. Zum Zurücksetzen die Ka
 
 **Grenzen der Kartenunterstützung**
 
-Das Original-Layout bedeutet keine uneingeschränkte HA-Sitzung. Dashboard Share liefert nur freigegebene Zustände, ausgewählte Attribute und begrenzte Schnittstellen. Native Karten sowie lokale Custom Cards, die damit auskommen, können im Original laufen. Unterstützt sind unter anderem einfache Markdown-Texte mit `{{ states('sensor.room') }}` / `{{ state_attr('sensor.room', 'heat_index') }}`, Wettervorhersagen und einfache Verlaufsabfragen. Frei programmierbare serverseitige Templates, beliebige Dienste, Kamera-Streams, Energie- und Langzeitstatistiken, externe Skripte und integrationsspezifische APIs können fehlen. Bei dynamisch erzeugten Karten können Entitätsverweise unerkannt bleiben. Teste jedes Dashboard mit einem Gastkonto. Es gibt keine Ersatzdarstellung.
+Das Original-Layout bedeutet keine uneingeschränkte HA-Sitzung. Dashboard Share liefert nur freigegebene Zustände, ausgewählte Attribute und begrenzte Schnittstellen. Native Karten sowie lokale Custom Cards, die damit auskommen, können im Original laufen. Unterstützt sind unter anderem einfache Markdown-Texte mit `{{ states('sensor.room') }}` / `{{ state_attr('sensor.room', 'heat_index') }}`, Wettervorhersagen und einfache Verlaufsabfragen. Frei programmierbare serverseitige Templates, beliebige Dienste, Kamera-Streams, das Energie-Dashboard, externe Skripte und integrationsspezifische APIs können fehlen. Bei dynamisch erzeugten Karten können Entitätsverweise unerkannt bleiben. Teste jedes Dashboard mit einem Gastkonto. Es gibt keine Ersatzdarstellung.
 
 ### Zeitregeln und Betrieb
 
@@ -153,6 +154,7 @@ Dashboard Share provides separate guest accounts for selected Lovelace dashboard
 | Additional attributes | Expand a selected entity to approve individual additional text and numeric values for widgets. These are visible even when details are disabled. Check their contents first. |
 | Details | Enables the standard HA more-info dialog. When disabled, the integration blocks standard dialogs and withholds additional detail fields. Guests can still inspect data delivered for rendering. |
 | History | With Recorder enabled, allows up to 24 hours of state history per selected entity, including periods before sign-in. Limited to 4,000 entries per entity. |
+| Monthly and yearly values | Long-term statistics per selected entity for `statistic` and `statistics-graph` cards, including periods before sign-in. Limited to 4,000 entries per entity. |
 | Controls | Switch lights, switches, fans and boolean helpers, adjust selected light parameters, number and select helpers. Actions target a single approved entity. |
 | Edit original | On storage dashboards, guests may rename selected ✎ cards and swap adjacent approved cards in the same list. This affects everyone. Supported unique card types are `tile`, `entity`, `button`, `gauge`, `sensor` and `light`. |
 
@@ -160,7 +162,7 @@ Back up the original before enabling write access. To undo edits, swap cards bac
 
 **Card compatibility limits**
 
-The original layout runs with a restricted guest data connection. Dashboard Share supplies only approved states, selected attributes and limited APIs. Built-in and local custom cards that can use those interfaces can run in place. Supported features include plain Markdown with simple `{{ states('sensor.room') }}` / `{{ state_attr('sensor.room', 'heat_index') }}` substitutions, weather forecasts and basic history requests. Arbitrary server-side templates, unrestricted services, camera streams, energy and long-term statistics, external scripts and integration-specific APIs may be unavailable. Dynamically generated cards may have undetected entity references. Test each dashboard with a guest account. There is no fallback layout.
+The original layout runs with a restricted guest data connection. Dashboard Share supplies only approved states, selected attributes and limited APIs. Built-in and local custom cards that can use those interfaces can run in place. Supported features include plain Markdown with simple `{{ states('sensor.room') }}` / `{{ state_attr('sensor.room', 'heat_index') }}` substitutions, weather forecasts and basic history requests. Arbitrary server-side templates, unrestricted services, camera streams, the energy dashboard, external scripts and integration-specific APIs may be unavailable. Dynamically generated cards may have undetected entity references. Test each dashboard with a guest account. There is no fallback layout.
 
 ### Time rules and operation
 

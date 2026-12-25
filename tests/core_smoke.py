@@ -5,6 +5,7 @@ import secrets
 import shutil
 import sys
 import tempfile
+from datetime import timedelta
 from pathlib import Path
 
 from aiohttp import ClientSession
@@ -12,8 +13,12 @@ from homeassistant import bootstrap, loader
 from homeassistant.auth.const import GROUP_ID_ADMIN
 from homeassistant.components.lovelace.const import LOVELACE_DATA
 from homeassistant.components.lovelace.dashboard import LovelaceStorage
+from homeassistant.components.recorder.models import StatisticMeanType
+from homeassistant.components.recorder.statistics import async_import_statistics
 from homeassistant.const import __version__
 from homeassistant.core import HomeAssistant, SupportsResponse
+from homeassistant.helpers.recorder import get_instance
+from homeassistant.util import dt as dt_util
 
 
 async def check_routes(hass, password):
@@ -69,15 +74,79 @@ async def check_routes(hass, password):
         print("HTTP guest login, live state, admin and non-admin passed.")
 
 
+async def check_statistics(hass, call):
+    """Read last month's consumption like the statistic and statistics-graph cards."""
+    this_month = dt_util.start_of_local_day().replace(day=1)
+    last_month = (this_month - timedelta(days=1)).replace(day=1)
+    async_import_statistics(
+        hass,
+        {
+            "source": "recorder",
+            "statistic_id": "sensor.test",
+            "name": None,
+            "has_sum": True,
+            "mean_type": StatisticMeanType.NONE,
+            "unit_class": "energy",
+            "unit_of_measurement": "kWh",
+        },
+        [
+            {"start": start + timedelta(hours=hour), "state": total, "sum": total}
+            for start, hour, total in (
+                (last_month, -1, 100),
+                (last_month, 5, 110),
+                (last_month, 6, 142),
+                (this_month, 0, 150),
+            )
+        ],
+    )
+    await get_instance(hass).async_block_till_done()
+
+    async def read(**request):
+        data = await call("statistics", entities=["sensor.test"], **request)
+        return data["result"]
+
+    month = {"calendar": {"period": "month", "offset": -1}, "types": ["change"]}
+    assert await read(kind="period", **month) == {"change": 42}
+    series = await read(
+        kind="series",
+        period="month",
+        start_time=last_month.isoformat(),
+        types=["change"],
+        units={"energy": "Wh"},
+    )
+    rows = series["sensor.test"]
+    assert [row["change"] for row in rows] == [42000, 8000], rows
+    assert rows[0]["start"] == last_month.timestamp() * 1000, rows
+    metadata = await read(kind="metadata")
+    assert [row["statistic_id"] for row in metadata] == ["sensor.test"], metadata
+    for invalid in (
+        {},
+        {"kind": "period"},
+        {"kind": "period", "calendar": {"period": "decade"}},
+        {**month, "kind": "period", "types": ["price"]},
+        {**month, "kind": "period", "units": {"energy": "apples"}},
+        {"kind": "series", "period": "month"},
+        {"kind": "series", "period": "month", "start_time": "2026-02-31 10:00"},
+        {"kind": "series", "period": "decade", "start_time": "2026-01-01"},
+    ):
+        try:
+            await read(**invalid)
+        except Exception as err:
+            assert getattr(err, "status", None) == 400, (invalid, repr(err))
+        else:
+            raise AssertionError(invalid)
+    print("Long-term statistics passed.")
+
+
 async def run(folder):
     print("Home Assistant", __version__, flush=True)
     hass = HomeAssistant(folder)
     loader.async_setup(hass)
     hass.config.skip_pip = True
     assert await bootstrap.async_from_config_dict(
-        {"frontend": {}, "lovelace": {}, "recorder": {"db_url": "sqlite:///:memory:"}},
-        hass,
+        {"frontend": {}, "lovelace": {}, "recorder": {}}, hass
     )
+    assert "recorder" in hass.config.components
     await hass.async_start()
     try:
         flow = hass.config_entries.flow
@@ -127,6 +196,7 @@ async def run(folder):
                         "native": True,
                         "whole": True,
                         "history": True,
+                        "statistics": True,
                         "details": True,
                     }
                 },
@@ -170,6 +240,15 @@ async def run(folder):
             supports_response=SupportsResponse.ONLY,
         )
         assert await service.source.forecast("weather.test", "daily") == []
+
+        async def call(op, **request):
+            return await service.guest(
+                {"op": op, "board": "storage:test", **request},
+                login["token"],
+                "localhost",
+            )
+
+        await check_statistics(hass, call)
         assert native["app"].endswith(".js") and "sensor.test" in native["states"]
         data = await service.guest(
             {"op": "read", "board": "storage:test"}, login["token"], "localhost"

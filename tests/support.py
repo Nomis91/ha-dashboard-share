@@ -108,6 +108,16 @@ class Source:
     async def history(self, entities):
         return {eid: [{"lu": NOW.timestamp(), "s": "20"}] for eid in entities}
 
+    async def statistics(self, entities, request):
+        if request.get("kind") == "period":
+            return {"change": 153.0}
+        if request.get("kind") == "metadata":
+            return [
+                {"statistic_id": eid, "statistics_unit_of_measurement": "kWh"}
+                for eid in entities
+            ]
+        return {eid: [{"start": 0, "end": 1, "change": 153.0}] for eid in entities}
+
     async def control(self, *args):
         self.called = args
 

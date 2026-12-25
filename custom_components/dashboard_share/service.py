@@ -4,6 +4,7 @@ import asyncio
 import hmac
 import json
 import secrets
+from functools import partial
 
 from . import boards, links, native
 from .access import Sessions, check, password_hash, string, validate_rules
@@ -20,6 +21,8 @@ class Service:
         self.revision_key = secrets.token_bytes(32)
         self.lock = asyncio.Lock()
         self.hash_lock = asyncio.Lock()
+        # Statistics use two of Core's four database threads.
+        self.reads = asyncio.Semaphore(2)
         self.running = True
 
     async def hash(self, password, salt=None):
@@ -188,6 +191,60 @@ class Service:
         check(self.running, status=503)
         return self.sessions.authorize(token, self.accounts, self.now())
 
+    async def scope(self, token, board, right):
+        """Recheck session, dashboard and right. Return what the guest may name."""
+        async with self.lock:
+            grant = self.authorized(token)["grants"].get(string(board), {})
+            check(
+                grant.get("native") is True
+                and grant.get(right) is True
+                and board in self.source.catalog(),
+                "forbidden",
+                403,
+            )
+            config, _ = boards.scoped(await self.source.load(board), grant)
+            refs = boards.references(
+                boards.guest_cards(config, grant.get("fp2") is True)
+            )
+            self.authorized(token)
+            return grant, refs.keys() & set(grant["entities"])
+
+    async def slow(self, slots, token, read):
+        """Read outside the lock shared by all guests, but only a few at a time.
+
+        A read goes on when the guest hangs up, so it keeps its slot until it ends.
+        """
+
+        async def run():
+            self.authorized(token)
+            return await read()
+
+        def ended(task):
+            slots.release()
+            # Nobody may be left to hear about a failure.
+            if not task.cancelled():
+                task.exception()
+
+        await slots.acquire()
+        task = asyncio.ensure_future(run())
+        task.add_done_callback(ended)
+        await asyncio.wait([task])
+        self.authorized(token)
+        return task.result()
+
+    async def statistics(self, data, token):
+        _, allowed = await self.scope(token, data.get("board"), "statistics")
+        requested = data.get("entities")
+        check(
+            isinstance(requested, list)
+            and 1 <= len(requested) <= 4
+            and all(isinstance(eid, str) and eid in allowed for eid in requested),
+            "forbidden",
+            403,
+        )
+        read = partial(self.source.statistics, requested, data)
+        return {"result": await self.slow(self.reads, token, read)}
+
     async def guest(self, data, token, remote):
         op = data.get("op")
         if op == "login":
@@ -196,6 +253,8 @@ class Service:
             self.sessions.tokens.pop(token, None)
             return {}
         self.authorized(token)
+        if op == "statistics":
+            return await self.statistics(data, token)
         async with self.lock:
             user = self.authorized(token)
             grants = user["grants"]
@@ -254,6 +313,7 @@ class Service:
                     "edit": mode,
                     "control": grant["control"],
                     "history": grant["history"],
+                    "statistics": grant.get("statistics") is True,
                     "revision": revision,
                 }
             if op == "history":

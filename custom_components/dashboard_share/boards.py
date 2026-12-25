@@ -274,8 +274,10 @@ def validate_grant(request, refs, storage):
         )
     check(
         request.get("native") is True
-        and type(request.get("control", False)) is bool
-        and type(request.get("history", False)) is bool,
+        and all(
+            type(request.get(right, False)) is bool
+            for right in ("control", "history", "statistics")
+        ),
         "approval_required",
     )
     return {
@@ -286,6 +288,7 @@ def validate_grant(request, refs, storage):
         "fp2": request.get("fp2", False),
         "control": request.get("control", False),
         "history": request.get("history", False),
+        "statistics": request.get("statistics", False),
     }
 
 
