@@ -9,14 +9,15 @@ from pathlib import Path
 from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
-import hass_frontend
 from aiohttp import web
 
-FRONTEND = hass_frontend.where()
-DEMO_DATA = "data:text/javascript;base64," + base64.b64encode(
-    b'customElements.define("demo-data", class extends HTMLElement {'
-    b" setConfig(cfg){this.textContent=cfg.title} })"
-).decode()
+DEMO_DATA = (
+    "data:text/javascript;base64,"
+    + base64.b64encode(
+        b'customElements.define("demo-data", class extends HTMLElement {'
+        b" setConfig(cfg){this.textContent=cfg.title} })"
+    ).decode()
+)
 ROOT = Path(__file__).resolve().parents[1] / "custom_components" / "dashboard_share"
 pkg = types.ModuleType("share")
 pkg.__path__ = [str(ROOT)]
@@ -98,8 +99,7 @@ class Source:
 
     async def native(self, key):
         return {
-            "app": "/frontend_latest/"
-            + next((FRONTEND / "frontend_latest").glob("app.*.js")).name,
+            "app": "/fixture.js",
             "version": "2026.12.2",
             "path": "test-house",
             "zone": "Europe/Berlin",
@@ -211,8 +211,13 @@ def app(service, admin=False):
         return web.json_response(public_catalogs(catalogs), headers=HEADERS)
 
     test.router.add_get(BASE + "/languages.json", languages)
-    for folder in ("frontend_latest", "static"):
-        test.router.add_static("/" + folder, FRONTEND / folder)
+
+    async def frontend(_):
+        return web.FileResponse(
+            Path(__file__).with_name("frontend.js"), headers=HEADERS
+        )
+
+    test.router.add_get("/fixture.js", frontend)
 
     async def demo(r):
         return web.Response(

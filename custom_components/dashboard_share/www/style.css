@@ -30,9 +30,9 @@ h3,b {font-size:16px}
 .tab-list {border-inline-start:2px solid var(--stroke);padding-inline-start:16px;margin-inline-start:9px}
 .tab-list .tick {min-height:36px;margin-block:4px}
 :focus-visible {outline:2px solid var(--accent);outline-offset:3px}
-:host :is(input,select,button) {scroll-margin-top:84px}
 #notice {scroll-margin-top:80px}
-:host,.page {height:100%; overflow:auto}
+:host {position:relative;height:100%;overflow:hidden}
+.page {height:100%;overflow:auto}
 * {box-sizing:border-box}
 [hidden] {display:none!important}
 main {max-width:980px; margin:auto; padding:24px clamp(16px,4vw,36px) 72px}
@@ -49,15 +49,16 @@ header strong {flex:1}
 .guest-url .actions {margin:0}
 .guest-links summary {cursor:pointer;color:var(--accent);font-weight:500;padding-block:10px}
 .guest-links .link-editor {padding-bottom:0}
-.save-action {
-  position:fixed;
-  right:calc(16px + env(safe-area-inset-right,0px));
-  bottom:calc(16px + env(safe-area-inset-bottom,0px));
-  z-index:2;
-  min-height:48px;
-  padding-inline:20px;
-  box-shadow:0 2px 6px #0003,0 1px 3px #0002;
+:host .page:has(.save-bar) {height:calc(100% - 73px - env(safe-area-inset-bottom,0px));scroll-padding-bottom:12px}
+:host .page:has(.save-bar) main {padding-bottom:8px}
+.save-bar {
+  position:absolute;inset:auto 0 0;z-index:2;
+  display:flex;gap:12px;align-items:center;justify-content:space-between;
+  padding:12px calc(16px + env(safe-area-inset-right,0px)) calc(12px + env(safe-area-inset-bottom,0px)) calc(16px + env(safe-area-inset-left,0px));
+  border-top:1px solid var(--stroke);background:var(--paper)
 }
+.summary {color:var(--muted);font-variant-numeric:tabular-nums}
+.save-action {min-height:48px;padding-inline:20px;flex:none}
 h1,h2,h3,p {margin:0 0 12px}
 h1 {font-size:clamp(22px,4vw,26px)}
 h2 {font-size:18px;margin-top:24px}
@@ -85,6 +86,9 @@ input[type=checkbox] {width:19px;height:19px;accent-color:var(--accent);margin:0
 .disclosure {border-radius:8px;padding:12px 16px;background:color-mix(in srgb,var(--warning-color,#ff9800) 12%,var(--paper))}
 .disclosure ha-icon {color:var(--warning-color,#ac6500)}
 .boards h3 {margin-top:20px}
+.permissions {border-top:1px solid var(--stroke);margin-top:14px}
+.permissions>summary {padding:14px 0;font-size:16px;font-weight:500;color:var(--accent)}
+.permissions[open]>summary {padding-bottom:0}
 .boards .card>.tick {font-size:16px}
 .rows {max-height:300px;overflow:auto;border-top:1px solid var(--stroke)}
 .rows label {font-weight:400}
@@ -100,3 +104,56 @@ input[type=checkbox] {width:19px;height:19px;accent-color:var(--accent);margin:0
 dialog{max-height:85dvh;overflow:auto}
 
 .rows details{margin:0 0 14px 32px;font-size:14px}.rows summary{cursor:pointer;color:var(--accent)}
+/* Administration */
+.views {display:flex;gap:12px;border-bottom:1px solid var(--stroke);margin-bottom:20px}
+.views button {background:transparent;color:var(--muted);border:0;border-bottom:3px solid transparent;border-radius:0;padding:10px 8px}
+.views button[aria-pressed=true] {border-color:var(--accent);color:var(--accent);font-weight:600}
+.filters {display:grid;grid-template-columns: minmax(0,1fr) minmax(190px, 30%) auto;gap:10px;margin-bottom:12px}
+.filters :is(input,select) {margin:0}
+.accounts {padding:0}
+.account {padding:20px}
+.account:not([hidden])~.account {border-top:1px solid var(--stroke)}
+.account .bar {justify-content:flex-start;margin:0 0 8px;gap:8px 12px}
+.account h3 {font-weight:600;font-size:18px}
+.session-count {margin-inline-start:auto;font-variant-numeric:tabular-nums}
+.account .actions {margin:16px 0 0;gap:8px}
+.account .danger {margin-inline-start:auto}
+.grant-summary {display:flex;align-items:baseline;gap:4px 12px;flex-wrap:wrap;margin-top:8px}
+.grant-summary .write {color:var(--ink);font-weight:600}
+.link-language {max-width:320px}
+.time-error:empty {display:none}
+.duration {align-items:center}
+.presets {gap:6px;margin-block:8px}
+.days {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.days .tick {min-height:44px;justify-content:center}
+.boards .card {padding-block:8px}
+.boards .card:has(>.tick input:checked) {padding-bottom:18px}
+.boards .card>.tick {margin:0;min-height:48px;font-weight:600}
+.boards .tick {min-height:36px}
+.entity {padding:3px 6px}
+.entity:hover {background:var(--light)}
+.entity label {margin:6px 0}
+.entity small {display:block;font-size:13px}
+.entity+.entity {border-top:1px solid var(--stroke)}
+.rows {overscroll-behavior:contain}
+.rows summary {padding-block:6px}
+:host summary {cursor:pointer}
+:host :is(input,select,button,summary) {scroll-margin-block:86px}
+@media(max-width:720px) {
+  .filters {grid-template-columns:minmax(0,1fr) auto}
+  .filters input {grid-column:1 / -1}
+  .account {padding:16px}
+  .account .actions,.presets {gap:4px}
+  .account button,.presets button {padding-inline:10px}
+  .days .tick {flex-direction:column;justify-content:start;padding:6px 0}
+  .views {gap:4px}
+  .views button {flex:1;padding-inline:4px}
+  .session-count {margin-inline-start:0}
+}
+@media(max-width:420px) {
+  .account .danger {margin-inline-start:0}
+  .summary {font-size:13px}
+  .save-action {padding-inline:14px}
+  .account button ha-icon,.views button ha-icon {display:none}
+  .presets button {font-size:13px;padding-inline:8px}
+}

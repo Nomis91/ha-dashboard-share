@@ -7,7 +7,7 @@ import hmac
 import re
 import secrets
 import time
-from collections import defaultdict, deque
+from collections import Counter, defaultdict, deque
 from datetime import date, datetime, timedelta
 
 
@@ -178,6 +178,17 @@ class Sessions:
             self.tokens.pop(token, None)
             raise Denied("expired", 403)
         return account
+
+    def counts(self, accounts, now):
+        """Return a snapshot of valid sessions without exposing session IDs."""
+        counts = Counter()
+        for token in list(self.tokens):
+            try:
+                account = self.authorize(token, accounts, now)
+            except Denied:
+                continue
+            counts[account["username"]] += 1
+        return counts
 
     def revoke(self, name):
         self.tokens = {k: v for k, v in self.tokens.items() if v[0] != name}

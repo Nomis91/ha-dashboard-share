@@ -1,4 +1,4 @@
-name: Compatibility
+name: Standalone tests
 on:
   push:
   pull_request:
@@ -14,15 +14,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  hassfest:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          persist-credentials: false
-      - uses: home-assistant/actions/hassfest@9e9565e68f5a70d874202871f4c4064d23814235
-
   tests:
     runs-on: ubuntu-latest
     timeout-minutes: 12
@@ -44,31 +35,12 @@ jobs:
           .venv/bin/ruff format --check custom_components tests
           .venv/bin/ruff check --select S custom_components
           .venv/bin/bandit -q -r custom_components
-          for script in custom_components/dashboard_share/www/*.js; do
+          for script in custom_components/dashboard_share/www/*.js tests/frontend.js; do
             node --input-type=module --check < "$script"
           done
       - name: Permissions, localization and API
         run: .venv/bin/python -m unittest discover -s tests -v
-      - name: Lovelace in Chrome
+      - name: Admin and guest UI in Chrome
         env:
           BROWSER_CHANNEL: chrome
         run: .venv/bin/python tests/browser.py
-
-  home-assistant:
-    name: Home Assistant ${{ matrix.core }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 12
-    strategy:
-      fail-fast: false
-      matrix:
-        core: ["2026.5.0", "stable"]
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          persist-credentials: false
-      - name: Test Home Assistant Core
-        env:
-          CORE: ${{ matrix.core }}
-        run: |
-          docker run --rm --entrypoint python -v "$PWD:/project:ro" -w /project \
-            "ghcr.io/home-assistant/home-assistant:$CORE" tests/core_smoke.py

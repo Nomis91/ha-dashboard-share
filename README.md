@@ -8,7 +8,7 @@
 
 ## Deutsch
 
-**Version 0.5.6** · [Sicherheit und offene Meldungen](SECURITY.md#deutsch) · [Neue Sprachen und Funktionen](CONTRIBUTING.md#deutsch)
+**Version 0.6.0** · [Sicherheit und offene Meldungen](SECURITY.md#deutsch) · [Neue Sprachen und Funktionen](CONTRIBUTING.md#deutsch)
 
 Gib Gästen Zugriff auf einzelne Dashboards, ohne ein Home-Assistant-Konto für sie anzulegen. Zum Beispiel kann eine Ferienwohnung am Anreisetag ab 15 Uhr ein eigenes Dashboard mit Raumtemperatur und Lichtsteuerung anbieten.
 
@@ -49,7 +49,11 @@ Bei Tab-Auswahl sendet der Server nur die gewählten Ansichten und gemeinsame Ei
 
 Für eine reine Messwertanzeige deaktiviere die Optionen für Details, Steuerung und Verlauf. Sind Details und Steuerung ausgeschaltet, reagieren Karten und Badges nicht auf Eingaben. Die Dashboard-Tabs und das Gastmenü bleiben bedienbar.
 
-Unter **Links zur Gastanmeldung** siehst du die aktuelle Adresse, lokale Adressen, die externe HTTPS-Adresse, aktive Home-Assistant-Cloud-Adressen und erkannte Domains der laufenden Apps Cloudflared und NGINX Home Assistant SSL proxy. Die Liste aktualisiert sich beim Öffnen, bei Rückkehr zum Browser-Tab und jede Minute. Jede Adresse erscheint einmal. Bei Cloudflared werden zusätzliche Hosts nur mit eindeutigem Ziel Home Assistant übernommen. Domains, die nur beim Anbieter hinterlegt sind, etwa bei einem per Token verwalteten Tunnel, kannst du über **Eigene Remote-URL hinzufügen** ergänzen. Trage nur die HTTPS-Basisadresse deiner Instanz ein, zum Beispiel `https://ha.example.org`. Dashboard Share ergänzt `/api/dashboard_share/guest`. Kopiere den passenden Link und teste ihn über Mobilfunk. Eine Anmeldung bei Cloudflare Access kann zusätzlich erforderlich sein.
+Unter **Gastkonten** kannst du nach Benutzernamen oder Dashboard suchen und nach Kontostatus, gültigen Sitzungen oder Steuer- und Bearbeitungsrechten filtern. **Aktualisieren** lädt die Sitzungszahlen neu. Bei mindestens einer gültigen Sitzung beendet **Sitzungen beenden** nach Bestätigung alle Sitzungen dieses Kontos. Eine erneute Anmeldung ist während der erlaubten Zeiten möglich. Wähle **Sperren**, wenn du auch die Anmeldung verhindern möchtest.
+
+Im Formular setzt **Täglich**, **Mo bis Fr** oder **Wochenende** die Wochentage. Du kannst sie danach einzeln anpassen. Unter **Live-Daten** filterst du nach Name, Tab oder Entitäts-ID. **Treffer auswählen** und **Treffer abwählen** betreffen nur die Suchergebnisse. Abwählen entfernt auch die zusätzlich ausgewählten Attribute. Klappe **Zusätzliche Rechte** für Verlauf, Steuerung, Details oder Bearbeitung auf. Die Leiste unten zählt die Entitäten pro Dashboard zusammen.
+
+Unter **Gastlinks** kannst du die Anmeldesprache festlegen. Die Links enthalten keine Anmeldedaten. Unter **Links zur Gastanmeldung** siehst du die aktuelle Adresse, lokale Adressen, die externe HTTPS-Adresse, aktive Home-Assistant-Cloud-Adressen und erkannte Domains der laufenden Apps Cloudflared und NGINX Home Assistant SSL proxy. Die Liste aktualisiert sich beim Öffnen, bei Rückkehr zum Browser-Tab und jede Minute. Jede Adresse erscheint einmal. Bei Cloudflared werden zusätzliche Hosts nur mit eindeutigem Ziel Home Assistant übernommen. Domains, die nur beim Anbieter hinterlegt sind, etwa bei einem per Token verwalteten Tunnel, kannst du über **Eigene Remote-URL hinzufügen** ergänzen. Trage nur die HTTPS-Basisadresse deiner Instanz ein, zum Beispiel `https://ha.example.org`. Dashboard Share ergänzt `/api/dashboard_share/guest`. Kopiere den passenden Link und teste ihn über Mobilfunk. Eine Anmeldung bei Cloudflare Access kann zusätzlich erforderlich sein.
 
 Die Linkliste ist nur für Administratoren sichtbar. Hinzufügen und Entfernen ändern weder den Fernzugriff noch die Berechtigungen.
 
@@ -84,13 +88,13 @@ Das Original-Layout bedeutet keine uneingeschränkte HA-Sitzung. Dashboard Share
 
 Die Zeitzone von Home Assistant gilt. Leere Datumsfelder lassen die jeweilige Grenze offen. Zwei leere Zeitfelder bedeuten ganztägig. Der Anfang ist eingeschlossen, das Ende ausgeschlossen. Freitag 22:00 bis 06:00 läuft bis Samstagmorgen, sofern Freitag nicht zugleich das letzte erlaubte Datum ist. In diesem Fall endet der Zugriff um Mitternacht.
 
-Der Server prüft jede Anfrage. Im aktiven Browser kommen neue Werte etwa alle vier Sekunden an. Eine Sitzung dauert maximal 1–1.440 Minuten gemäß Einstellung. Sperren, Ändern oder Löschen des Kontos beendet Sitzungen. Schon übertragene Daten können auf dem Endgerät verbleiben. Das Entfernen der Integration löscht die Konten. Ein Neuladen der Gastseite erfordert eine neue Anmeldung.
+Der Server prüft jede Anfrage. Im aktiven Browser kommen neue Werte etwa alle vier Sekunden an. Sitzungen dauern je nach Einstellung 1 bis 1.440 Minuten. **Permanent** hebt das Zeitlimit der Sitzung auf. Die Zugriffszeiten gelten weiterhin. Sperren, Ändern oder Löschen des Kontos beendet Sitzungen. Schon übertragene Daten können auf dem Endgerät verbleiben. Das Entfernen der Integration löscht die Konten. Ein Neuladen der Gastseite erfordert eine neue Anmeldung.
 
 Verwende HTTPS oder einen vertrauenswürdigen VPN-Zugang, ein separates Browserprofil ohne angemeldeten HA-Benutzer und individuelle Gastkennwörter. Bereits vorhandene Home-Assistant-Konten behalten ihre eigenen Zugriffsrechte. Die Integration speichert Kennwörter als scrypt-Hash mit individuellem Salt und hält Sitzungstokens im Arbeitsspeicher. Es gelten sechs Anmeldeversuche je IP und 40 insgesamt pro Minute, einschließlich erfolgreicher Anmeldungen.
 
 ## English
 
-**Version 0.5.6** · [Security and open advisories](SECURITY.md#english) · [Adding languages and features](CONTRIBUTING.md#english)
+**Version 0.6.0** · [Security and open advisories](SECURITY.md#english) · [Adding languages and features](CONTRIBUTING.md#english)
 
 Give guests access to selected dashboards without creating Home Assistant accounts for them. For example, a holiday rental can offer guests a dashboard with room temperature and lighting controls starting at 3 pm on arrival day.
 
@@ -131,7 +135,11 @@ With tab selection, the server sends only selected views and shared dashboard se
 
 For a display-only dashboard, disable details, controls and history. With both details and controls disabled, cards and badges ignore input. Dashboard tabs and the guest menu remain available.
 
-**Guest sign-in links** shows the current address, local addresses, external HTTPS URL, active Home Assistant Cloud addresses and domains detected from running Cloudflared and NGINX Home Assistant SSL proxy apps. The list refreshes on opening, on returning to the browser tab and every minute. Each address appears once. Additional Cloudflared hosts must explicitly target Home Assistant. For domains known only to your provider, such as a token-managed tunnel, choose **Add a custom remote URL**. Enter only the HTTPS origin of your own instance, such as `https://ha.example.org`. Dashboard Share appends `/api/dashboard_share/guest`. Copy the appropriate link and test it over mobile data. Cloudflare Access may require a separate sign-in.
+Under **Guest accounts**, search by username or dashboard and filter by account status, valid sessions or control and editing permissions. **Refresh** updates the session counts. When sessions exist, **End sessions** asks for confirmation and signs that account out everywhere. The guest can sign in again during permitted hours. Use **Disable** to prevent sign-in as well.
+
+Use **Every day**, **Mon to Fri** or **Weekend** to set weekdays and then adjust individual days. Search **Live data** by name, tab or entity ID. **Select matches** and **Deselect matches** only affect the search results. Deselecting an entity clears its additional attributes. Expand **Additional permissions** for history, controls, details or editing. The bottom bar sums the entity counts across dashboards.
+
+Choose the sign-in language under **Guest links**. Links contain no credentials. **Guest sign-in links** shows the current address, local addresses, external HTTPS URL, active Home Assistant Cloud addresses and domains detected from running Cloudflared and NGINX Home Assistant SSL proxy apps. The list refreshes on opening, on returning to the browser tab and every minute. Each address appears once. Additional Cloudflared hosts must explicitly target Home Assistant. For domains known only to your provider, such as a token-managed tunnel, choose **Add a custom remote URL**. Enter only the HTTPS origin of your own instance, such as `https://ha.example.org`. Dashboard Share appends `/api/dashboard_share/guest`. Copy the appropriate link and test it over mobile data. Cloudflare Access may require a separate sign-in.
 
 Only administrators see the link list. Adding or removing URLs does not change remote access or guest permissions.
 
@@ -166,14 +174,25 @@ The original layout runs with a restricted guest data connection. Dashboard Shar
 
 Home Assistant's time zone applies. Blank dates leave the corresponding boundary open. Two blank time fields mean all day. Start times are inclusive and end times exclusive. Friday 22:00 to 06:00 extends into Saturday morning unless Friday is the last permitted date. In that case access ends at midnight.
 
-The server checks every request. Active browsers refresh states about every four seconds. Sessions last 1–1,440 minutes as configured. Disabling, changing or deleting an account ends its sessions. Previously delivered data can remain on the device. Removing the integration deletes the accounts. Refreshing the guest page requires signing in again.
+The server checks every request. Active browsers refresh states about every four seconds. Sessions last 1–1,440 minutes as configured. **Permanent** removes the session timeout. Access schedules still apply. Disabling, changing or deleting an account ends its sessions. Previously delivered data can remain on the device. Removing the integration deletes the accounts. Refreshing the guest page requires signing in again.
 
 Use HTTPS or a trusted VPN, a dedicated browser profile without a signed-in HA account and individual guest passwords. Existing HA accounts retain their own access. Passwords are hashed with scrypt and a unique salt. Session tokens are kept in memory. Login limits are six attempts per IP and 40 overall per minute, including successful attempts.
 
 ## Entwicklung / Development
 
-[Automatisierte Tests / Automated tests](.github/workflows/test.yml) · [Home Assistant Core](tests/core_smoke.py) · [Browser](tests/browser.py)
+[Automatisierte Tests / Automated tests](.github/workflows/test.yml) · [Adapter](tests/test_adapter.py) · [Browser](tests/browser.py) · [Sitzungen / Sessions](tests/test_sessions.py)
 
-Die Browser-Tests verwenden das offizielle Frontend und synthetische Daten. Der Core-Test verwendet eine temporäre Instanz im offiziellen Container. Prüfe beide nach Updates des Frontends und der internen Lovelace-Schnittstellen.
+Die Tests laufen mit Python ab 3.12 und Chromium ohne Home Assistant, Frontend-Paket, Docker oder Zugangsdaten. Führe die Befehle in einer aktivierten virtuellen Umgebung im Projektordner aus. Zum Installieren der Pakete und des Browsers wird Internet benötigt. Die Tests selbst verwenden nur synthetische Daten und lokale HTTP-Server auf der Loopback-Adresse.
 
-Browser tests use the official frontend and synthetic data. The Core test runs a temporary instance in the official container. Run both after updates to the frontend or internal Lovelace APIs.
+Use Python 3.12+ and Chromium in an activated virtual environment in the project directory. Installation needs internet access. Tests use synthetic data and loopback HTTP servers. They require no Home Assistant instance, frontend package, Docker or credentials.
+
+```sh
+python -m pip install -r requirements-test.txt
+python -m playwright install chromium
+python -m unittest discover -s tests -v
+python tests/browser.py
+```
+
+Mit bereits installiertem Chrome kannst du den Browserdownload überspringen und vor dem Browsertest die Umgebungsvariable `BROWSER_CHANNEL=chrome` setzen (PowerShell `$env:BROWSER_CHANNEL = "chrome"`). Die Tests prüfen die echte Verwaltung, Gastseite, HTTP-API und Gastverbindung. [frontend.js](tests/frontend.js) simuliert nur die benötigten Lovelace-Aufrufe. Die Tests belegen keine Kompatibilität mit bestimmten Core-Versionen oder echten Karten.
+
+With installed Chrome, skip the browser download and set `BROWSER_CHANNEL=chrome` before the browser test. The tests exercise the real admin panel, guest page, HTTP API and guest connection. [frontend.js](tests/frontend.js) simulates the required Lovelace calls. These tests cannot establish compatibility with specific Core versions or real cards.

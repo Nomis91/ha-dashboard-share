@@ -16,8 +16,8 @@ Die Auflösung folgt der Reihenfolge vollständiger Sprachcode, Basissprache und
 - Definiere die neue Berechtigung und ihre Validierung in `boards.py`. Alte Freigaben müssen ohne den neuen Schlüssel gesperrt bleiben, soweit es die neue Funktion betrifft.
 - Prüfe das Recht und die betroffenen Entitäten in `service.py` vor dem Zugriff und nach längeren Leseoperationen. Nimm eine explizite Aktion in die erlaubten Operationen auf. Halte die konkreten HA-Aufrufe in `__init__.py` und die Filter für Zustände und Aktionen in `native.py`.
 - Verwende stabile Schlüssel für Fehlermeldungen und UI-Texte. Ergänze Englisch und Deutsch. Gib Anmeldedaten, Sitzungstokens, persönliche Daten und Originalkonfigurationen niemals in Testprotokollen aus.
-- Teste erlaubte und gesperrte Zugriffe, Abmeldung, Entzug, Zeitgrenzen und die bisherige Konfiguration. Verwende synthetische Daten. Bei geänderten Core-Schnittstellen prüfe beide Versionen aus der Testmatrix und die verwendete Frontend-Version.
-- Halte die Mindestversion in `hacs.json` und der Core-Matrix synchron. Ändere die Version in `manifest.json` bei einer Veröffentlichung. Prüfe Änderungen an den festgelegten Paketversionen und GitHub-Action-Commits.
+- Teste erlaubte und gesperrte Zugriffe, Abmeldung, Entzug, Zeitgrenzen und die bisherige Konfiguration. Verwende synthetische Daten. Erweitere bei geänderten Schnittstellen die lokalen Adapter- und Browser-Fixtures. Alle Tests müssen ohne Home Assistant und ohne dessen Frontend-Paket laufen.
+- Pflege die Mindestversion in `hacs.json`. Ändere die Version in `manifest.json` bei einer Veröffentlichung. Prüfe Änderungen an den festgelegten Paketversionen und GitHub-Action-Commits.
 
 ## English
 
@@ -35,8 +35,8 @@ Language resolution tries the full language tag, the base language, then English
 - Define a permission and its validation in `boards.py`. Existing grants must default to no access to the new feature.
 - Verify permission and entity membership in `service.py` before access and recheck authorization after lengthy reads. Explicitly allow the operation. Keep Core calls in `__init__.py` and state and action filters in `native.py`.
 - Use stable keys for API errors and interface messages. Add English and German translations. Never log credentials, session tokens, personal information or real dashboard configurations.
-- Cover permitted and denied operations, logout, revocation, time limits and previous configurations. Use synthetic data. When Core interfaces change, test both Core versions in the matrix and the selected frontend version.
-- Keep the minimum version in `hacs.json` aligned with the Core matrix. Update `manifest.json` for releases. Review package pins and action commit updates.
+- Cover permitted and denied operations, logout, revocation, time limits and previous configurations. Use synthetic data. Update the local adapter and browser fixtures when interfaces change. All tests must run without Home Assistant or its frontend package.
+- Maintain the minimum version in `hacs.json`. Update `manifest.json` for releases. Review package pins and action commit updates.
 
 ## Lokale Tests / Local tests
 

@@ -54,12 +54,17 @@ class Service:
                 return {"origins": links.list_origins(self.source, extra)}
             catalog = self.source.catalog()
             if op == "list":
+                now = self.now()
+                counts = self.sessions.counts(self.accounts, now)
                 return {
                     "boards": catalog,
                     "origins": links.list_origins(self.source, extra),
-                    "zone": str(self.now().tzinfo),
+                    "zone": str(now.tzinfo),
                     "users": [
-                        {k: v for k, v in a.items() if k != "password"}
+                        {
+                            **{k: v for k, v in a.items() if k != "password"},
+                            "sessions": counts[a["username"]],
+                        }
                         for a in self.accounts.values()
                     ],
                 }
@@ -103,7 +108,7 @@ class Service:
                 }
             user = string(data.get("username"))
             existing = self.accounts.get(user)
-            if op in ("delete", "disable"):
+            if op in ("delete", "disable", "revoke"):
                 check(
                     existing and existing["version"] == data.get("version"),
                     "entry_changed",
@@ -115,7 +120,9 @@ class Service:
                     if op == "delete"
                     else {
                         **existing,
-                        "active": False,
+                        # Rotate the version even on logout so a pending login
+                        # against the previous account cannot issue a new token.
+                        "active": False if op == "disable" else existing["active"],
                         "version": secrets.token_hex(12),
                     },
                 )

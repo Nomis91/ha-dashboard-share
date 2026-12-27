@@ -6,7 +6,7 @@ import os
 from aiohttp import web
 from aiohttp.test_utils import TestServer
 from playwright.async_api import async_playwright, expect
-from support import BASE, PASSWORD, app, fixture
+from support import BASE, LAMP, PASSWORD, app, fixture
 
 
 async def admin_page(request):
@@ -35,7 +35,7 @@ async def admin_page(request):
 async def check_save_position(page):
     save = page.locator("form [type=submit]")
     await expect(save).to_have_count(1)
-    for width, height in ((375, 810), (1070, 920)):
+    for width, height in ((320, 640), (375, 810), (1070, 920)):
         await page.set_viewport_size({"width": width, "height": height})
         for fraction in (0, 0.5, 1):
             await page.locator(".page").evaluate(
@@ -45,20 +45,145 @@ async def check_save_position(page):
             box = await save.bounding_box()
             assert box and 0 <= width - box["x"] - box["width"] <= 32, box
             assert 0 <= height - box["y"] - box["height"] <= 32, box
+        assert await page.locator(".page").evaluate(
+            "el=>el.scrollWidth <= el.clientWidth"
+        )
+        viewport = await page.locator(".page").bounding_box()
+        footer = await page.locator(".save-bar").bounding_box()
+        assert viewport["y"] + viewport["height"] <= footer["y"]
         last = await page.locator(".boards article").last.bounding_box()
         assert last and last["y"] + last["height"] <= box["y"], last
     await page.locator(".page").evaluate("el => el.scrollTop = 0")
 
 
+async def check_untrusted_title(page, service):
+    """Treat dashboard names as text, even when filtering and refreshing."""
+    title = "<em>Private</em>" + "x" * 150
+    catalog = service.source.catalog()
+    catalog["house"]["title"] = title
+    service.source.catalog = lambda: catalog
+    await page.set_viewport_size({"width": 320, "height": 640})
+    await page.get_by_role("searchbox").fill("PRIVATE")
+    await page.get_by_role("button", name="Refresh", exact=True).click()
+    await expect(page.locator(".grant-summary strong")).to_have_text(title)
+    await expect(page.locator(".grant-summary em")).to_have_count(0)
+    await expect(page.get_by_role("searchbox")).to_have_value("PRIVATE")
+    assert await page.locator(".page").evaluate("el=>el.scrollWidth <= el.clientWidth")
+
+
+async def check_schedule(page):
+    await page.get_by_role("button", name="Wochenende").click()
+    await expect(page.locator(".days input:checked")).to_have_count(2)
+    await page.get_by_role("button", name="Mo bis Fr").click()
+    await expect(page.locator(".days input:checked")).to_have_count(5)
+    await page.locator("[name=permanent]").check()
+    await expect(page.locator("[name=minutes]")).to_be_disabled()
+    await page.locator("[name=permanent]").uncheck()
+    await page.locator("[name=start]").fill("10:00")
+    await page.locator(".save-action").click()
+    await expect(page.locator("[name=end]")).to_be_focused()
+    await expect(page.get_by_role("alert")).to_contain_text("Uhrzeiten")
+    await page.locator("[name=start]").fill("")
+    await page.locator("[name=first]").fill("2026-12-15")
+    await page.locator("[name=last]").fill("2026-12-14")
+    await page.locator(".save-action").click()
+    await expect(page.locator("[name=last]")).to_be_focused()
+    await expect(page.get_by_role("alert")).to_contain_text("Enddatum")
+    await page.locator("[name=first]").fill("")
+    await page.locator("[name=last]").fill("")
+    for box in await page.locator(".days input").all():
+        await box.uncheck()
+    await page.locator(".save-action").click()
+    await expect(page.get_by_role("alert")).to_contain_text("Wochentag")
+    await page.get_by_role("button", name="Mo bis Fr").click()
+    await expect(page.locator(".time-error")).to_be_empty()
+
+
+async def check_live_selection(page):
+    search = page.get_by_role("searchbox", name="Name, Tab")
+    await search.fill("SENSOR.room")
+    await search.press("Enter")
+    await expect(page.locator(".entity:visible")).to_have_count(1)
+    await page.get_by_text("Treffer auswählen").click()
+    await expect(page.get_by_text("1 von 2 ausgewählt")).to_be_visible()
+    await expect(page.locator(".summary")).to_have_text(
+        "Dashboards · 1 / Entitäten · 1"
+    )
+    await search.fill("Stehlampe")
+    await page.get_by_text("Treffer auswählen").click()
+    await page.locator(".entity:visible summary").click()
+    await page.get_by_role("checkbox", name="color_name").check()
+    await page.get_by_text("Treffer abwählen").click()
+    await expect(page.get_by_text("1 von 2 ausgewählt")).to_be_visible()
+    await search.fill("unbekannt")
+    await expect(page.get_by_text("Keine Treffer.", exact=False)).to_be_visible()
+    await expect(page.get_by_text("Treffer auswählen")).to_be_hidden()
+    await search.fill("")
+    await expect(page.get_by_role("checkbox", name="Raumtemperatur")).to_be_checked()
+    await expect(page.get_by_role("checkbox", name="Stehlampe")).not_to_be_checked()
+    await page.get_by_text("Alle auswählen").click()
+    await expect(page.get_by_text("Ohne Auswahl", exact=False)).to_be_hidden()
+    await expect(page.get_by_text("Auswahl aufheben")).to_be_visible()
+
+
+async def check_guest_links(page, service):
+    await expect(page.locator(".guest-links")).to_be_visible()
+    for link in await page.locator(".guest-url a").all():
+        url = await link.get_attribute("href")
+        assert "gast" not in url and PASSWORD not in url and "?" not in url
+    await expect(page.get_by_text("Sperren")).to_be_hidden()
+    await expect(page.get_by_text("Link kopieren")).to_have_count(4)
+    await expect(page.get_by_text("Freigabe gespeichert.", exact=False)).to_be_visible()
+    await page.set_viewport_size({"width": 375, "height": 810})
+    assert service.accounts["gast"]["days"] == list(range(5))
+    assert not service.accounts["gast"]["grants"]["house"]["attributes"]
+    picker = page.get_by_label("Sprache der Gastanmeldung")
+    await picker.select_option("en")
+    await expect(page.locator(".guest-url a[href$='?lang=en']")).to_have_count(4)
+    await picker.select_option("")
+    await page.get_by_text("Eigene Remote-URL hinzufügen").click()
+    await page.locator(".link-editor input").fill("https://tunnel.example.org/")
+    service.source.apps = [("cloudflare", "https://auto.example.org")]
+    await page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    await expect(page.get_by_text("Cloudflare Tunnel", exact=True)).to_be_visible()
+    await expect(page.locator(".link-editor input")).to_have_value(
+        "https://tunnel.example.org/"
+    )
+    service.source.apps = []
+    await page.get_by_text("Adresse hinzufügen", exact=True).click()
+    link = page.get_by_role(
+        "link", name="https://tunnel.example.org/api/dashboard_share/guest"
+    )
+    await expect(link).to_be_visible()
+    assert await page.locator(".page").evaluate("el=>el.scrollWidth <= el.clientWidth")
+    await page.reload()
+    await page.get_by_role("button", name="Gastlinks", exact=True).click()
+    await expect(link).to_be_visible()
+    await page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    await page.get_by_role(
+        "button", name="Link kopieren · Eigene externe Adresse"
+    ).click()
+    assert (
+        await page.evaluate("navigator.clipboard.readText()")
+        == "https://tunnel.example.org/api/dashboard_share/guest"
+    )
+    page.once("dialog", lambda dialog: asyncio.create_task(dialog.accept()))
+    await page.get_by_role("button", name="Entfernen", exact=True).click()
+    await expect(link).to_have_count(0)
+
+
 async def main():
     service = fixture()
+    service.source.states[LAMP].attributes["color_name"] = "blue"
     view = service.source.config["views"][0]
     view["type"] = "sections"
     section = view["sections"][0]
     section["type"] = "grid"
     section["cards"][0].pop("tap_action")
     section["cards"][-1] = {"type": "custom:demo-test", "title": "Custom works"}
-    section["cards"].append({"type": "custom:demo-data", "title": "Data resource works"})
+    section["cards"].append(
+        {"type": "custom:demo-data", "title": "Data resource works"}
+    )
     service.source.config["views"][1] = {
         "title": "Second",
         "cards": [
@@ -93,6 +218,7 @@ async def main():
         page.on("pageerror", lambda e: errors.append(str(e)))
         await page.goto(str(server.make_url("/")))
         await expect(page.get_by_text("Deine erste Freigabe")).to_be_visible()
+        await expect(page.locator(".guest-links")).to_be_hidden()
         await expect(page.locator(".guest-url a")).to_have_count(4)
         await expect(page.locator("header img")).to_have_js_property(
             "naturalWidth", 256
@@ -105,8 +231,10 @@ async def main():
         await page.set_viewport_size({"width": 1070, "height": 920})
         await expect(page.locator(".timezone")).to_contain_text("Europe/Berlin")
         await expect(page.locator("form h2 ha-icon")).to_have_count(3)
+        await expect(page.locator("[name=username]")).to_be_focused()
         await page.locator("[name=username]").fill("gast")
         await page.locator("[name=password]").fill(PASSWORD)
+        await check_schedule(page)
         await page.get_by_text("Wohnung", exact=True).click()
         whole = page.get_by_role("checkbox", name="Gesamtes Dashboard", exact=False)
         await expect(whole).not_to_be_checked()
@@ -129,52 +257,17 @@ async def main():
         await expect(
             page.get_by_text("Wohnbereich / Floor", exact=False)
         ).to_have_count(0)
-        await page.get_by_text("Alle auswählen").click()
-        await expect(page.get_by_text("Ohne Auswahl", exact=False)).to_be_hidden()
-        await expect(page.get_by_text("Auswahl aufheben")).to_be_visible()
+        await check_live_selection(page)
         await page.get_by_text("Vollständige Lovelace-Konfiguration freigeben").click()
+        await expect(page.locator(".permissions")).not_to_have_attribute("open", "")
+        await page.locator(".permissions summary").press("Enter")
         await page.get_by_text("Schalten und Lichtsteuerung", exact=False).click()
         await page.locator("select").select_option("original")
         await page.get_by_text("Entitäten anklickbar", exact=False).click()
         await check_save_position(page)
         await page.locator("[type=submit]").click()
         await expect(page.locator(".save-action")).to_have_count(0)
-        await expect(page.get_by_text("Sperren")).to_be_visible()
-        await expect(page.get_by_text("Link kopieren")).to_have_count(4)
-        await expect(
-            page.get_by_text("Freigabe gespeichert.", exact=False)
-        ).to_be_visible()
-        await page.set_viewport_size({"width": 375, "height": 810})
-        await page.get_by_text("Eigene Remote-URL hinzufügen").click()
-        await page.locator(".link-editor input").fill("https://tunnel.example.org/")
-        service.source.apps = [("cloudflare", "https://auto.example.org")]
-        await page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
-        await expect(page.get_by_text("Cloudflare Tunnel", exact=True)).to_be_visible()
-        await expect(page.locator(".link-editor input")).to_have_value(
-            "https://tunnel.example.org/"
-        )
-        service.source.apps = []
-        await page.get_by_text("Adresse hinzufügen", exact=True).click()
-        link = page.get_by_role(
-            "link", name="https://tunnel.example.org/api/dashboard_share/guest"
-        )
-        await expect(link).to_be_visible()
-        assert await page.locator(".page").evaluate(
-            "el=>el.scrollWidth <= el.clientWidth"
-        )
-        await page.reload()
-        await expect(link).to_be_visible()
-        await page.context.grant_permissions(["clipboard-read", "clipboard-write"])
-        await page.get_by_role(
-            "button", name="Link kopieren · Eigene externe Adresse"
-        ).click()
-        assert (
-            await page.evaluate("navigator.clipboard.readText()")
-            == "https://tunnel.example.org/api/dashboard_share/guest"
-        )
-        page.once("dialog", lambda dialog: asyncio.create_task(dialog.accept()))
-        await page.get_by_role("button", name="Entfernen", exact=True).click()
-        await expect(link).to_have_count(0)
+        await check_guest_links(page, service)
         await page.set_viewport_size({"width": 1070, "height": 920})
         guest = await browser.new_page(
             has_touch=True, viewport={"width": 375, "height": 810}
@@ -251,6 +344,15 @@ async def main():
         await expect(guest.get_by_text("Umbenennen")).to_be_visible()
         await guest.get_by_text("Abmelden").click()
         await page.goto(str(server.make_url("/?zz")))
+        query = page.get_by_role("searchbox")
+        await query.fill("kein Treffer")
+        await expect(page.locator(".account")).to_be_hidden()
+        await query.fill("WoHnUnG")
+        await expect(page.locator(".account")).to_be_visible()
+        status = page.get_by_role("combobox", name="Filter accounts")
+        await status.select_option("disabled")
+        await expect(page.locator(".account")).to_be_hidden()
+        await status.select_option("write")
         await page.get_by_role("button", name="Edit", exact=True).click()
         await page.get_by_role(
             "checkbox", name="Share entire dashboard", exact=False
@@ -260,6 +362,7 @@ async def main():
         await page.locator("select").select_option("none")
         await page.get_by_text("Clickable entities", exact=False).click()
         await page.get_by_text("Allow switching", exact=False).click()
+        await expect(page.get_by_text("0 of 2 selected")).to_be_visible()
         await page.get_by_text("Select all", exact=True).click()
         await check_save_position(page)
         await page.locator("[type=submit]").click()
@@ -289,13 +392,26 @@ async def main():
         await expect(guest.locator("dialog")).to_be_visible()
         await guest.locator("#close").click()
         await expect(frame.get_by_role("dialog")).to_have_count(0)
+        await page.get_by_role("button", name="Refresh", exact=True).click()
+        await expect(page.get_by_text("Sessions · 1")).to_be_visible()
+        page.once("dialog", lambda dialog: asyncio.create_task(dialog.dismiss()))
+        await page.get_by_role("button", name="End sessions").click()
+        await expect(page.get_by_text("Sessions · 1")).to_be_visible()
+        assert len(service.sessions.tokens) == 1
+        page.once("dialog", lambda dialog: asyncio.create_task(dialog.accept()))
+        await page.get_by_role("button", name="End sessions").click()
+        await expect(page.get_by_text("Sessions · 0")).to_be_visible()
+        await expect(guest.locator("#login")).to_be_visible(timeout=14000)
+        await expect(guest.locator("#mount")).to_be_empty()
+        await sign_in("en")
         await page.get_by_text("Disable", exact=True).click()
         await expect(guest.locator("#login")).to_be_visible(timeout=14000)
         await expect(guest.locator("#mount")).to_be_empty()
+        await check_untrusted_title(page, service)
         assert not errors, errors
         await browser.close()
         print(
-            "DE/EN admin and guest, native Lovelace, custom resource, details, navigation, revocation passed."
+            "DE/EN admin and guest, simulated frontend, custom resource, details, navigation, revocation passed."
         )
 
 

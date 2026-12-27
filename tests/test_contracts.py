@@ -87,13 +87,31 @@ class LanguageTests(unittest.TestCase):
                     if args and isinstance(args[0], ast.Constant):
                         self.assertIn(args[0].value, english["errors"], file)
 
-    def test_minimum_core_in_matrix(self):
-        root = ROOT.parents[1]
-        hacs = json.loads((root / "hacs.json").read_text(encoding="utf-8"))
-        self.assertIn(
-            '"' + hacs["homeassistant"] + '"',
-            (root / ".github/workflows/test.yml").read_text(encoding="utf-8"),
+
+class PackagingTests(unittest.TestCase):
+    def test_integration_metadata_and_files(self):
+        manifest = json.loads((ROOT / "manifest.json").read_text(encoding="utf-8"))
+        hacs = json.loads((ROOT.parents[1] / "hacs.json").read_text(encoding="utf-8"))
+        self.assertEqual(manifest["domain"], ROOT.name)
+        self.assertEqual(manifest["name"], hacs["name"])
+        for version in (manifest["version"], hacs["homeassistant"]):
+            self.assertRegex(version, r"^\d+\.\d+\.\d+$")
+        self.assertTrue(manifest["config_flow"])
+        self.assertTrue((ROOT / "config_flow.py").is_file())
+        self.assertTrue(
+            {"frontend", "http", "lovelace", "panel_custom"}
+            <= set(manifest["dependencies"])
         )
+        for size in ("icon.png", "icon@2x.png"):
+            self.assertTrue((ROOT / "brand" / size).read_bytes().startswith(b"\x89PNG"))
+
+    def test_standalone_test_environment(self):
+        root = ROOT.parents[1]
+        for name in ("requirements-test.txt", ".github/workflows/test.yml"):
+            self.assertNotRegex(
+                (root / name).read_text(encoding="utf-8").lower(),
+                r"home[-_]?assistant|hass_frontend|docker run",
+            )
 
 
 class JsonContracts(unittest.TestCase):

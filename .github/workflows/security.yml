@@ -31,6 +31,8 @@ jobs:
         run: .venv/bin/pip-audit --local --strict --progress-spinner off
 
   runtime:
+    # Separate advisory monitoring of upstream packages, outside project tests.
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     name: Stable Home Assistant runtime dependencies
     runs-on: ubuntu-latest
     timeout-minutes: 12
