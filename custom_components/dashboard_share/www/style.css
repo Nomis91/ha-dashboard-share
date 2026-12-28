@@ -58,6 +58,13 @@ header strong {flex:1}
   border-top:1px solid var(--stroke);background:var(--paper)
 }
 .summary {color:var(--muted);font-variant-numeric:tabular-nums}
+.guide {color:var(--muted)}
+.guide button {padding-inline:10px}
+.save-bar:has(.summary[hidden]) {justify-content:flex-end}
+@media(max-width:600px){
+  .save-bar:has(.secondary:not([hidden])) .summary {display:none}
+  .save-bar:has(.secondary:not([hidden])) {gap:6px}
+}
 .save-action {min-height:48px;padding-inline:20px;flex:none}
 h1,h2,h3,p {margin:0 0 12px}
 h1 {font-size:clamp(22px,4vw,26px)}
@@ -89,7 +96,7 @@ input[type=checkbox] {width:19px;height:19px;accent-color:var(--accent);margin:0
 .permissions {border-top:1px solid var(--stroke);margin-top:14px}
 .permissions>summary {padding:14px 0;font-size:16px;font-weight:500;color:var(--accent)}
 .permissions[open]>summary {padding-bottom:0}
-.boards .card>.tick {font-size:16px}
+.board-heading>.tick {font-size:16px}
 .rows {max-height:300px;overflow:auto;border-top:1px solid var(--stroke)}
 .rows label {font-weight:400}
 .fields {display:grid;gap:0 16px}
@@ -127,8 +134,8 @@ dialog{max-height:85dvh;overflow:auto}
 .days {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
 .days .tick {min-height:44px;justify-content:center}
 .boards .card {padding-block:8px}
-.boards .card:has(>.tick input:checked) {padding-bottom:18px}
-.boards .card>.tick {margin:0;min-height:48px;font-weight:600}
+.boards .card:has(.board-heading>.tick input:checked) {padding-bottom:18px}
+.board-heading>.tick {margin:0;min-height:48px;font-weight:600}
 .boards .tick {min-height:36px}
 .entity {padding:3px 6px}
 .entity:hover {background:var(--light)}
@@ -157,3 +164,22 @@ dialog{max-height:85dvh;overflow:auto}
   .account button ha-icon,.views button ha-icon {display:none}
   .presets button {font-size:13px;padding-inline:8px}
 }
+
+.board-heading {margin:0;gap:4px 12px}
+.board-heading button {margin-block:4px}
+.diagnostics {margin:10px 0;padding:12px;background:var(--light);border-radius:8px}
+.diagnostics summary {font-weight:600}
+.diagnostics ul {margin:8px 0 0;padding-inline-start:20px}
+.diagnostics li+li {margin-top:5px}
+
+.snapshot {padding:14px 0;border-top:1px solid var(--stroke)}
+.snapshot img {display:block;max-width:100%;max-height:300px;object-fit:contain;margin-bottom:8px}
+.snapshot .actions {display:flex;flex-wrap:wrap;gap:8px;margin-block:8px}
+.snapshot:focus-visible {outline:2px solid var(--accent);outline-offset:3px}
+.snapshot p {margin:0}
+
+.crop {width:min(96vw,1100px);max-height:94dvh;padding:16px;background:var(--paper);color:var(--ink)}
+.crop-area {position:relative;width:fit-content;max-width:100%;margin:auto;overflow:hidden}
+.crop canvas {display:block;max-width:100%;max-height:58dvh;touch-action:none;cursor:crosshair}
+.crop-outline {position:absolute;pointer-events:none;border:2px solid white;outline:1px solid black;box-shadow:0 0 0 200vmax #0009}
+.crop .actions {display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-bottom:0}

@@ -184,6 +184,9 @@ async def main():
     section["cards"].append(
         {"type": "custom:demo-data", "title": "Data resource works"}
     )
+    section["cards"].append(
+        {"type": "custom:missing-widget", "secret": "private value"}
+    )
     service.source.config["views"][1] = {
         "title": "Second",
         "cards": [
@@ -229,13 +232,57 @@ async def main():
             "el => el.scrollWidth <= el.clientWidth && el.scrollTop === 0"
         )
         await page.set_viewport_size({"width": 1070, "height": 920})
-        await expect(page.locator(".timezone")).to_contain_text("Europe/Berlin")
+        await expect(page.get_by_text("Schritt 1 von 3")).to_be_visible()
+        await expect(page.locator(".timezone")).to_be_hidden()
+        await expect(page.get_by_role("button", name="Speichern")).to_have_count(0)
+        await page.get_by_role("button", name="Weiter").click()
+        await expect(page.locator("[name=username]")).to_be_focused()
+        await page.locator("[name=username]").fill("vorlage")
+        await page.get_by_role("button", name="Assistent überspringen").click()
+        await expect(page.locator("[name=username]")).to_have_value("vorlage")
+        await expect(page.locator(".save-action")).to_have_text("Speichern")
+        await page.locator(".save-action").click()
+        await expect(page.locator("[name=password]")).to_be_focused()
+        await expect(page.locator("form > section:visible")).to_have_count(3)
+        await page.get_by_role("button", name="Abbrechen").click()
+        assert not service.accounts
+        await page.get_by_role("button", name="Neue Freigabe").click()
         await expect(page.locator("form h2 ha-icon")).to_have_count(3)
         await expect(page.locator("[name=username]")).to_be_focused()
         await page.locator("[name=username]").fill("gast")
         await page.locator("[name=password]").fill(PASSWORD)
+        await page.locator("[name=username]").fill("ungültig!")
+        await page.locator("[name=password]").press("Enter")
+        await expect(page.locator("[name=username]")).to_be_focused()
+        await page.locator("[name=username]").fill("gast")
+        await page.locator("[name=password]").press("Enter")
+        await expect(page.get_by_text("Schritt 2 von 3")).to_be_visible()
+        await expect(page.locator(".timezone")).to_contain_text("Europe/Berlin")
         await check_schedule(page)
+        await page.get_by_role("button", name="Zurück").click()
+        await expect(page.locator("[name=username]")).to_have_value("gast")
+        await page.get_by_role("button", name="Weiter").click()
+        await expect(page.locator(".days input:checked")).to_have_count(5)
+        await page.get_by_role("button", name="Weiter").click()
+        await expect(page.get_by_text("Schritt 3 von 3")).to_be_visible()
+        await expect(page.locator(".boards")).to_be_visible()
+        assert not service.accounts
         await page.get_by_text("Wohnung", exact=True).click()
+        await expect(page.locator(".boards .diagnostics")).to_be_visible()
+        view["sections"][0]["cards"].append(
+            {"type": "tile", "entity": "sensor.missing"}
+        )
+        await page.get_by_role("button", name="Inhalt aktualisieren").click()
+        await expect(
+            page.get_by_text("Inhalt neu geladen.", exact=False)
+        ).to_be_visible()
+        await page.get_by_text("Wohnbereich", exact=True).click()
+        await expect(page.locator(".diagnostics")).to_contain_text("sensor.missing")
+        view["sections"][0]["cards"].pop()
+        await page.get_by_role("button", name="Inhalt aktualisieren").click()
+        await expect(page.locator(".boards .tab-list")).to_be_visible()
+        await expect(page.locator(".diagnostics")).not_to_contain_text("sensor.missing")
+        await page.get_by_text("Wohnbereich", exact=True).click()
         whole = page.get_by_role("checkbox", name="Gesamtes Dashboard", exact=False)
         await expect(whole).not_to_be_checked()
         await expect(
@@ -258,12 +305,66 @@ async def main():
             page.get_by_text("Wohnbereich / Floor", exact=False)
         ).to_have_count(0)
         await check_live_selection(page)
+        for tag in ("demo-test", "demo-data"):
+            row = page.locator(".snapshot").filter(has_text="custom:" + tag)
+            await row.locator("input[type=checkbox]").check()
+        row = page.locator(".snapshot").filter(has_text="custom:missing-widget")
+        image = await page.locator("header img").screenshot()
+        await row.locator("input[type=file]").set_input_files(
+            {"name": "demo.png", "mimeType": "image/png", "buffer": image}
+        )
+        await expect(row.locator("img")).to_be_visible()
+        await row.get_by_role("button", name="Screenshot entfernen").click()
+        await expect(row.locator("img")).to_be_hidden()
+        await row.locator("input[type=file]").set_input_files(
+            {"name": "demo.png", "mimeType": "image/png", "buffer": image}
+        )
+        await expect(row.locator("img")).to_be_visible()
+        await row.get_by_role("button", name="Screenshot entfernen").click()
+        await page.evaluate("""() => {
+          navigator.mediaDevices.getDisplayMedia = async () => {
+            const canvas = document.createElement("canvas");
+            canvas.width = canvas.height = 100;
+            const ctx = canvas.getContext("2d");
+            ctx.fillStyle = "red";
+            ctx.fillRect(0,0,100,100);
+            ctx.fillStyle = "green";
+            ctx.fillRect(10,10,60,60);
+            const stream = canvas.captureStream(10);
+            window.testTrack = stream.getVideoTracks()[0];
+            return stream;
+          };
+        }""")
+        await row.get_by_role("button", name="Screenshot aufnehmen").click()
+        crop = page.locator(".crop canvas")
+        await expect(crop).to_be_visible()
+        assert await page.evaluate("window.testTrack.readyState") == "ended"
+        accept = page.get_by_role("button", name="Ausschnitt übernehmen")
+        await expect(accept).to_be_disabled()
+        rect = await crop.bounding_box()
+        await page.mouse.move(rect["x"] + 20, rect["y"] + 20)
+        await page.mouse.down()
+        await page.mouse.move(rect["x"] + 56, rect["y"] + 56)
+        await page.mouse.up()
+        await accept.click()
+        await expect(row.locator("img")).to_have_js_property("naturalWidth", 36)
         await page.get_by_text("Vollständige Lovelace-Konfiguration freigeben").click()
+        await page.get_by_role("button", name="Inhalt aktualisieren").click()
+        approval = page.get_by_role(
+            "checkbox", name="Vollständige Lovelace-Konfiguration"
+        )
+        await expect(approval).not_to_be_checked()
+        await expect(page.locator(".entity > .tick input:checked")).to_have_count(2)
+        await approval.check()
         await expect(page.locator(".permissions")).not_to_have_attribute("open", "")
         await page.locator(".permissions summary").press("Enter")
         await page.get_by_text("Schalten und Lichtsteuerung", exact=False).click()
         await page.locator("select").select_option("original")
         await page.get_by_text("Entitäten anklickbar", exact=False).click()
+        await page.get_by_role("button", name="Zurück").click()
+        await page.get_by_role("button", name="Weiter").click()
+        await expect(page.locator(".entity input:checked")).to_have_count(2)
+        assert not service.accounts
         await check_save_position(page)
         await page.locator("[type=submit]").click()
         await expect(page.locator(".save-action")).to_have_count(0)
@@ -306,6 +407,10 @@ async def main():
                 await expect(item).to_have_count(1)
                 await expect(item).to_have_css("display", "none")
             await expect(frame.locator("hui-entities-card")).to_be_visible()
+            await expect(
+                frame.locator('img[src^="data:image/jpeg;base64,"]')
+            ).to_have_js_property("naturalWidth", 36)
+            await expect(frame.locator("missing-widget")).to_have_count(0)
             await expect(frame.get_by_text("Custom works")).to_be_visible()
             await expect(frame.get_by_text("Data resource works")).to_be_visible()
             if locale == "de":
@@ -354,10 +459,12 @@ async def main():
         await expect(page.locator(".account")).to_be_hidden()
         await status.select_option("write")
         await page.get_by_role("button", name="Edit", exact=True).click()
+        await expect(page.locator(".guide")).to_have_count(0)
         await page.get_by_role(
             "checkbox", name="Share entire dashboard", exact=False
         ).uncheck()
         await page.get_by_text("Wohnbereich", exact=True).click()
+        await expect(page.locator(".snapshot img:visible")).to_have_count(1)
         await page.get_by_text("Share selected tab configurations", exact=False).click()
         await page.locator("select").select_option("none")
         await page.get_by_text("Clickable entities", exact=False).click()

@@ -8,7 +8,7 @@
 
 ## Deutsch
 
-**Version 0.6.0** · [Sicherheit und offene Meldungen](SECURITY.md#deutsch) · [Neue Sprachen und Funktionen](CONTRIBUTING.md#deutsch)
+**Version 0.7.0** · [Sicherheit und offene Meldungen](SECURITY.md#deutsch) · [Neue Sprachen und Funktionen](CONTRIBUTING.md#deutsch)
 
 Gib Gästen Zugriff auf einzelne Dashboards, ohne ein Home-Assistant-Konto für sie anzulegen. Zum Beispiel kann eine Ferienwohnung am Anreisetag ab 15 Uhr ein eigenes Dashboard mit Raumtemperatur und Lichtsteuerung anbieten.
 
@@ -21,6 +21,8 @@ Gib Gästen Zugriff auf einzelne Dashboards, ohne ein Home-Assistant-Konto für 
 3. Öffne **Dashboard Share** in der Seitenleiste. In Version 0.3.0 heißt die Schaltfläche noch **+ Gastkonto**.
 
 ### Erste Freigabe anlegen
+
+Der Assistent führt dich durch Gastkonto, Zugriffszeiten und Rechte. Du kannst ihn jederzeit überspringen und im vollständigen Formular weiterarbeiten.
 
 1. **Gastkonto** · Wähle **Neue Freigabe**. Vergib einen Benutzernamen und ein eigenes Kennwort mit mindestens 12 Zeichen. Lass **Konto aktiviert** eingeschaltet, wenn der Zugang im gewählten Zeitraum funktionieren soll.
 2. **Zugriffszeiten** · Wähle die erlaubten Tage. Leere Datums- und Zeitfelder erlauben ganztägigen Zugriff an diesen Tagen. Die Sitzungsdauer begrenzt die Zeit bis zur nächsten Anmeldung.
@@ -80,9 +82,21 @@ Dashboard Share stellt ausgewählte Lovelace-Dashboards über eigene Gastkonten 
 
 Sichere vor Schreibfreigaben die Originalkonfiguration. Zum Zurücksetzen die Karten zurücktauschen und den bisherigen Namen im Karteneditor wiederherstellen. Sperren oder Löschen eines Kontos macht Änderungen am Original nicht rückgängig.
 
+**Dashboard-Inhalte aktualisieren**
+
+Beim Auswählen eines Dashboards lädt die Verwaltung seine Tabs, Entitäten und Funktionen. **Inhalt aktualisieren** liest dieses Dashboard erneut ein. Prüfe danach die Auswahl und bestätige die Freigabe erneut. Unter **Hinweise zum Dashboard** findest du zunächst für alle Tabs und nach der Tab-Auswahl für die gewählten Tabs fehlende oder nicht verfügbare Entitäten, fehlende Dienste, gesperrte Gastaktionen und bekannte Einschränkungen. Custom Cards sind als Prüfhinweise gekennzeichnet. Die Prüfung führt keine Aktionen aus. Dynamische Templates und der Funktionsumfang externer Karten lassen sich so nur teilweise erkennen.
+
+Beim Öffnen lädt der Gast die aktuelle Konfiguration. Der regelmäßige Abruf erkennt Änderungen an Layout, Ressourcen und freigegebenen Entitäten. Neu hinzugefügte Entitäten benötigen weiterhin eine ausdrückliche Auswahl.
+
+**Screenshot für eine Custom Card**
+
+Öffne **Dashboards und Rechte** und wähle den Tab der Karte. Unter **Custom Cards und Screenshots** steht jede Karte mit Tab, Typ und Position. Die Erkennung bezieht sich auf den Admin-Browser. Prüfe bei fehlender oder ungeeigneter Karte das Original in einem zweiten Fenster. Klicke **Screenshot aufnehmen**, wähle das Fenster im Browser und ziehe einen Rahmen um die Karte. Bestätige mit **Ausschnitt übernehmen**. Alternativ kannst du einen zugeschnittenen Screenshot auswählen oder im Kartenbereich mit Strg+V einfügen. Prüfe die Vorschau, bestätige die Freigabe und speichere.
+
+Der Gast sieht das Bild an der Kartenposition. Alle sichtbaren Bildinhalte sind auch ohne Entitätsrechte lesbar. Das Bild bleibt bis zum Austausch statisch. Nach Änderungen an Typ, Konfiguration oder Position prüfe die Zuordnung erneut. Karten ohne Bild oder ausdrückliche Live-Freigabe erscheinen auch bei bestehenden Konten als Schloss. Für FP2 gilt weiterhin die separate Freigabe.
+
 **Grenzen der Kartenunterstützung**
 
-Das Original-Layout bedeutet keine uneingeschränkte HA-Sitzung. Dashboard Share liefert nur freigegebene Zustände, ausgewählte Attribute und begrenzte Schnittstellen. Native Karten sowie lokale Custom Cards, die damit auskommen, können im Original laufen. Unterstützt sind unter anderem einfache Markdown-Texte mit `{{ states('sensor.room') }}` / `{{ state_attr('sensor.room', 'heat_index') }}`, Wettervorhersagen und einfache Verlaufsabfragen. Frei programmierbare serverseitige Templates, beliebige Dienste, Kamera-Streams, Energie- und Langzeitstatistiken, externe Skripte und integrationsspezifische APIs können fehlen. Bei dynamisch erzeugten Karten können Entitätsverweise unerkannt bleiben. Teste jedes Dashboard mit einem Gastkonto. Es gibt keine Ersatzdarstellung.
+Das Original-Layout bedeutet keine uneingeschränkte HA-Sitzung. Dashboard Share liefert nur freigegebene Zustände, ausgewählte Attribute und begrenzte Schnittstellen. Native Karten sowie lokale Custom Cards, die damit auskommen, können im Original laufen. Unterstützt sind unter anderem einfache Markdown-Texte mit `{{ states('sensor.room') }}` / `{{ state_attr('sensor.room', 'heat_index') }}`, Wettervorhersagen und einfache Verlaufsabfragen. Frei programmierbare serverseitige Templates, beliebige Dienste, Kamera-Streams, Energie- und Langzeitstatistiken, externe Skripte und integrationsspezifische APIs können fehlen. Bei dynamisch erzeugten Karten können Entitätsverweise unerkannt bleiben. Teste jedes Dashboard mit einem Gastkonto.
 
 ### Zeitregeln und Betrieb
 
@@ -94,7 +108,7 @@ Verwende HTTPS oder einen vertrauenswürdigen VPN-Zugang, ein separates Browserp
 
 ## English
 
-**Version 0.6.0** · [Security and open advisories](SECURITY.md#english) · [Adding languages and features](CONTRIBUTING.md#english)
+**Version 0.7.0** · [Security and open advisories](SECURITY.md#english) · [Adding languages and features](CONTRIBUTING.md#english)
 
 Give guests access to selected dashboards without creating Home Assistant accounts for them. For example, a holiday rental can offer guests a dashboard with room temperature and lighting controls starting at 3 pm on arrival day.
 
@@ -107,6 +121,8 @@ Give guests access to selected dashboards without creating Home Assistant accoun
 3. Open **Dashboard Share** in the sidebar. In version 0.3.0 the button is still called **+ Guest account**.
 
 ### Create your first share
+
+The wizard guides you through the guest account, access times and permissions. You can skip it at any time and continue in the full form.
 
 1. **Guest account** · Select **New share**. Choose a username and a unique password of at least 12 characters. Leave **Account enabled** checked for access during the selected period.
 2. **Access times** · Select the allowed days. Leave dates and times blank for all-day access on those days. Session length determines when guests must sign in again.
@@ -166,9 +182,21 @@ Dashboard Share provides separate guest accounts for selected Lovelace dashboard
 
 Back up the original before enabling write access. To undo edits, swap cards back and restore their previous names in the card editor. Disabling or deleting an account leaves previous edits in place.
 
+**Refresh dashboard content**
+
+Selecting a dashboard loads its tabs, entities and features. **Refresh content** reloads that dashboard. Review and confirm the share again. Findings cover all tabs until you select individual tabs. They distinguish missing or unavailable entities, missing services, guest restrictions and custom cards requiring manual verification. The check runs no actions. Dynamic templates and third-party card behavior can only be assessed in part.
+
+Guests load the current configuration on open. Polling picks up layout, resource and approved entity membership changes. New entities still require explicit selection.
+
+**Screenshot for a custom card**
+
+Under **Dashboards and permissions**, select the relevant tab. **Custom cards and screenshots** lists each card by tab, type and position. Detection reflects registration in the admin browser. Open the original in another window. Select **Take screenshot**, choose the window and drag a rectangle around the card. Confirm with **Use selection**. You can also choose a cropped image or paste one with Ctrl+V inside the card area. Review the preview, confirm sharing and save.
+
+Guests see a static image in the card slot. Everything visible in it can be read even without entity permissions. Replace the image to update it. Recheck the assignment after changing the card type, configuration or position. Cards without a screenshot or explicit live approval show a lock, including existing shares. FP2 retains its separate approval.
+
 **Card compatibility limits**
 
-The original layout runs with a restricted guest data connection. Dashboard Share supplies only approved states, selected attributes and limited APIs. Built-in and local custom cards that can use those interfaces can run in place. Supported features include plain Markdown with simple `{{ states('sensor.room') }}` / `{{ state_attr('sensor.room', 'heat_index') }}` substitutions, weather forecasts and basic history requests. Arbitrary server-side templates, unrestricted services, camera streams, energy and long-term statistics, external scripts and integration-specific APIs may be unavailable. Dynamically generated cards may have undetected entity references. Test each dashboard with a guest account. There is no fallback layout.
+The original layout runs with a restricted guest data connection. Dashboard Share supplies only approved states, selected attributes and limited APIs. Built-in and local custom cards that can use those interfaces can run in place. Supported features include plain Markdown with simple `{{ states('sensor.room') }}` / `{{ state_attr('sensor.room', 'heat_index') }}` substitutions, weather forecasts and basic history requests. Arbitrary server-side templates, unrestricted services, camera streams, energy and long-term statistics, external scripts and integration-specific APIs may be unavailable. Dynamically generated cards may have undetected entity references. Test each dashboard with a guest account.
 
 ### Time rules and operation
 

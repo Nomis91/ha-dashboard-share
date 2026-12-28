@@ -138,6 +138,18 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("digest", response.text)
         return json.loads(response.text)
 
+    async def test_refresh_yaml_only_on_explicit_load(self):
+        source = self.entry.runtime_data.source
+        key = next(iter(source.catalog()))
+        await source.load(key, refresh=True)
+        self.board.async_load.assert_awaited_with(False)
+        self.board.mode = "yaml"
+        key = next(iter(source.catalog()))
+        await source.load(key)
+        self.board.async_load.assert_awaited_with(False)
+        await source.load(key, refresh=True)
+        self.board.async_load.assert_awaited_with(True)
+
     async def test_config_flow(self):
         flow = self.api.config_flow.DashboardShareFlow()
         flow.async_set_unique_id = AsyncMock()

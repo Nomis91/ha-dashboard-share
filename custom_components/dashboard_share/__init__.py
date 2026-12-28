@@ -112,18 +112,29 @@ class Lovelace:
             self.entry, options={**self.entry.options, "guest_origins": origins}
         )
 
-    async def native(self, key):
+    def history_available(self):
+        return "recorder" in self.hass.config.components
+
+    def has_service(self, domain, action):
+        return self.hass.services.has_service(domain, action)
+
+    async def assets(self):
         hass = self.hass
-        board = self.sources()[key]
         res = hass.data[LOVELACE_DATA].resources
         if not res.loaded:
             await res.async_load()
             res.loaded = True
         return {
-            "app": await hass.async_add_executor_job(_entrypoint),
-            "version": __version__,
             "resources": list(res.async_items()),
             "modules": list(hass.data[frontend.DATA_EXTRA_MODULE_URL].urls),
+        }
+
+    async def native(self, key):
+        hass = self.hass
+        board = self.sources()[key]
+        return {
+            "app": await hass.async_add_executor_job(_entrypoint),
+            "version": __version__,
             "themes": {
                 "themes": hass.data[frontend.DATA_THEMES],
                 "default_theme": hass.data[frontend.DATA_DEFAULT_THEME],
@@ -203,11 +214,11 @@ class Lovelace:
             for key, board in self.sources().items()
         }
 
-    async def load(self, key):
+    async def load(self, key, *, refresh=False):
         board = self.sources().get(key)
         check(board, "board_missing", 404)
         try:
-            return await board.async_load(False)
+            return await board.async_load(refresh and board.mode == "yaml")
         except (HomeAssistantError, OSError) as exc:
             raise Denied("config_missing", 404) from exc
 
@@ -327,7 +338,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ShareEntry) -> bool:
         webcomponent_name="dashboard-share-admin",
         sidebar_title="Dashboard Share",
         sidebar_icon="mdi:account-key-outline",
-        module_url=f"{BASE}/admin.js?v=11",
+        module_url=f"{BASE}/admin.js?v=14",
         require_admin=True,
     )
     entry.runtime_data = Service(

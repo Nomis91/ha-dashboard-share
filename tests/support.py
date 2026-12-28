@@ -61,6 +61,10 @@ class Source:
                 {"title": "Privat", "visible": False, "cards": [{"entity": HIDDEN}]},
             ]
         }
+        self.resources = [
+            {"url": "/demo.js", "type": "module"},
+            {"url": DEMO_DATA, "type": "module"},
+        ]
         self.states = {
             eid: SimpleNamespace(
                 entity_id=eid,
@@ -97,6 +101,15 @@ class Source:
     def set_custom_origins(self, origins):
         self.origins = origins
 
+    def history_available(self):
+        return True
+
+    def has_service(self, domain, action):
+        return True
+
+    async def assets(self):
+        return {"resources": self.resources, "modules": []}
+
     async def native(self, key):
         return {
             "app": "/fixture.js",
@@ -105,11 +118,6 @@ class Source:
             "zone": "Europe/Berlin",
             "units": {"temperature": "°C", "length": "km", "mass": "kg"},
             "currency": "EUR",
-            "resources": [
-                {"url": "/demo.js", "type": "module"},
-                {"url": DEMO_DATA, "type": "module"},
-            ],
-            "modules": [],
             "themes": {"themes": {}, "default_theme": "default"},
         }
 
@@ -128,7 +136,7 @@ class Source:
             "other": {"title": "Privat", "storage": False},
         }
 
-    async def load(self, key):
+    async def load(self, key, *, refresh=False):
         return self.config
 
     async def save(self, key, original, updated):

@@ -71,7 +71,7 @@ class Service:
             if op == "preview":
                 key = string(data.get("board"))
                 check(key in catalog)
-                config = await self.source.load(key)
+                config = await self.source.load(key, refresh=True)
                 refs = boards.references(config)
                 tabs = boards.tab_catalog(config) if "strategy" not in config else []
                 restricted = boards.guest_cards(config)
@@ -89,6 +89,9 @@ class Service:
                         if eid in membership and tab["key"]:
                             membership[eid].append(tab["key"])
                 return {
+                    "cards": boards.card_options(restricted),
+                    "issues": boards.diagnostics(config, self.source, tabs),
+                    "history_available": self.source.history_available(),
                     "tabs": tabs,
                     "fp2": restricted != config,
                     "items": [
@@ -149,7 +152,11 @@ class Service:
                     check(grant.get("whole") is True, "invalid_tabs", 409)
                 else:
                     check("whole" not in grant, "invalid_tabs", 409)
-                config, _ = boards.scoped(await self.source.load(key), grant)
+                config, _ = boards.scoped(
+                    await self.source.load(key, refresh=True), grant
+                )
+                cards = grant.get("cards", {})
+                boards.validate_cards(boards.guest_cards(config), cards)
                 refs = boards.references(
                     boards.guest_cards(config, grant.get("fp2") is True)
                 )
@@ -159,6 +166,8 @@ class Service:
                 account["grants"][key] = boards.validate_grant(
                     grant, available, catalog[key]["storage"]
                 )
+                if cards:
+                    account["grants"][key]["cards"] = cards
                 if "tabs" in grant:
                     account["grants"][key]["tabs"] = grant["tabs"]
                 attrs = grant.get("attributes", {})
@@ -226,10 +235,12 @@ class Service:
                 check(mode == "original" and catalog[key]["storage"], status=403)
             else:
                 check(op in ("read", "open", "update", "history", "forecast"))
-            original = await self.source.load(key)
+            original = await self.source.load(key, refresh=op == "open")
             config, positions = boards.scoped(original, grant)
             visible = boards.guest_cards(config, grant.get("fp2") is True)
-            refs = boards.references(visible)
+            choices = grant.get("cards", {})
+            filtered = boards.custom_cards(visible, choices)
+            refs = boards.references(filtered)
             self.authorized(token)
             ids = grant["entities"]
             revision = hmac.digest(
@@ -239,6 +250,7 @@ class Service:
             ).hex()
             if op in ("open", "update"):
                 metadata = await self.source.native(key) if op == "open" else {}
+                assets = await self.source.assets()
                 self.authorized(token)
                 states = {
                     eid: native.compressed(
@@ -247,10 +259,38 @@ class Service:
                     for eid in ids
                     if eid in refs and (state := self.source.state(eid)) is not None
                 }
-                config_id = revision
+                # Rebuild cards when a permitted entity disappears or returns.
+                # Live values themselves only need an incremental update.
+                history = grant["history"] and self.source.history_available()
+                config_id = hmac.digest(
+                    self.revision_key,
+                    json.dumps(
+                        [revision, sorted(states), assets, history, available[key]],
+                        default=str,
+                        sort_keys=True,
+                    ).encode(),
+                    "sha256",
+                ).hex()
                 if op == "open":
-                    metadata["config"] = boards.guest_cards(
-                        config, grant.get("fp2") is True, set(states)
+                    metadata.update(assets)
+                    if (
+                        filtered != visible
+                        and not any(
+                            choices.get(card["id"]) == "live"
+                            for card in boards.card_options(visible)
+                        )
+                        and not (
+                            grant.get("fp2")
+                            and boards.guest_cards(filtered) != filtered
+                        )
+                    ):
+                        metadata["resources"] = []
+                        metadata["modules"] = []
+                    metadata["config"] = boards.custom_cards(
+                        boards.guest_cards(
+                            config, grant.get("fp2") is True, set(states)
+                        ),
+                        choices,
                     )
                 return {
                     **metadata,
@@ -260,7 +300,7 @@ class Service:
                     "details": grant["details"],
                     "edit": mode,
                     "control": grant["control"],
-                    "history": grant["history"],
+                    "history": history,
                     "revision": revision,
                 }
             if op == "history":
@@ -345,6 +385,11 @@ class Service:
                     and 0 <= j < len(ids)
                     and self.source.state(ids[j]) is not None,
                     status=403,
+                )
+                check(
+                    ids[j] in boards.neighbors(refs, eid, ids).values(),
+                    "neighbors",
+                    409,
                 )
                 updated = boards.moved_config(config, eid, ids[j], ids)
             elif op == "rename":

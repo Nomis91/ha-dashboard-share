@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Set up Dashboard Share",
-        "description": "Share Lovelace dashboards or individual tabs with separate guest accounts. Choose when guests have access and which entities they can view or control.\n\nAfter setup, open **Dashboard Share → New share** in the sidebar as an administrator. Nothing is shared until you save there."
+        "description": "Share Lovelace dashboards or individual tabs with separate guest accounts. Choose when guests have access and which entities they can view or control.\n\nAfter setup, open **Dashboard Share → New share** in the sidebar as an administrator. The wizard guides you through the guest account, access times and permissions. You can skip it at any time and continue in the full form. Nothing is shared until you save there."
       }
     },
     "abort": {

@@ -376,6 +376,145 @@ class AccessTests(unittest.IsolatedAsyncioTestCase):
             (await self.call("update"))["config_id"], original["config_id"]
         )
 
+    async def test_snapshot_scope_and_revocation_on_change(self):
+        cards = self.s.source.config["views"][0]["sections"][0]["cards"]
+        original = {
+            "type": "custom:unknown",
+            "entity": "sensor.private",
+            "private": "hidden-settings",
+        }
+        cards.append({"type": "vertical-stack", "cards": [original]})
+        preview = await self.s.admin({"op": "preview", "board": "house"})
+        key = preview["cards"][0]["id"]
+        data = account()
+        grant = data["grants"]["house"]
+        grant["cards"] = {key: "/9j/2Q=="}
+        await self.s.admin(data)
+        self.token = (await self.call("login", username="gast", password=PASSWORD))[
+            "token"
+        ]
+        opened = await self.call("open")
+        self.assertNotIn("hidden-settings", str(opened))
+        self.assertNotIn("sensor.private", str(opened))
+        self.assertNotIn("custom:unknown", str(opened))
+        self.assertEqual(opened["resources"], [])
+        card = opened["config"]["views"][0]["sections"][0]["cards"][-1]["cards"][0]
+        self.assertEqual(card["type"], "picture")
+        self.assertEqual(card["tap_action"], {"action": "none"})
+        self.assertIn("data:image/jpeg;base64,", card["image"])
+        update = await self.call("update")
+        self.assertNotIn("config", update)
+        self.assertNotIn("/9j/2Q==", str(update))
+        self.assertNotIn("hidden-settings", str(update))
+        self.assertEqual(opened["modules"], [])
+        self.assertEqual(opened["config_id"], update["config_id"])
+        self.assertEqual(original["private"], "hidden-settings")
+        original["private"] = "changed"
+        changed = await self.call("open")
+        self.assertNotIn("data:image/jpeg", str(changed))
+        self.assertNotIn("custom:unknown", str(changed))
+        self.assertIn("🔒", str(changed["config"]))
+
+    async def test_snapshot_deny_unapproved_or_unsafe_inputs(self):
+        self.s.source.config["views"].append(
+            {
+                "title": "Other",
+                "cards": [{"type": "custom:unknown", "private": "hidden-settings"}],
+            }
+        )
+        preview = await self.s.admin({"op": "preview", "board": "house"})
+        key = preview["cards"][0]["id"]
+        data = account()
+        grant = data["grants"]["house"]
+        for invalid in (
+            "https://example.org/a.jpg",
+            "data:image/svg+xml,test",
+            False,
+            {},
+            "a" * 190000,
+        ):
+            grant["cards"] = {key: invalid}
+            with self.assertRaises(Denied):
+                await self.s.admin(data)
+        grant.pop("whole")
+        grant.update(tabs=["title:Wohnbereich"], cards={key: "live"})
+        with self.assertRaises(Denied):
+            await self.s.admin(data)
+        await self.setup_guest()
+        blocked = await self.call("open")
+        self.assertNotIn("hidden-settings", str(blocked))
+        self.assertNotIn("custom:unknown", str(blocked))
+        self.assertEqual(blocked["resources"], [])
+        self.assertIn("🔒", str(blocked["config"]))
+
+    async def test_live_board_membership_and_resource_changes(self):
+        await self.setup_guest()
+        initial = await self.call("open")
+        state = self.s.source.states.pop(TEMP)
+        missing = await self.call("update")
+        self.assertNotEqual(initial["config_id"], missing["config_id"])
+        self.assertNotIn(TEMP, missing["states"])
+        self.s.source.states[TEMP] = state
+        self.assertEqual(initial["config_id"], (await self.call("update"))["config_id"])
+        self.s.source.resources.append({"url": "/changed.js", "type": "module"})
+        changed = await self.call("update")
+        self.assertNotEqual(initial["config_id"], changed["config_id"])
+        self.assertNotIn("resources", changed)
+        self.assertEqual(changed["config_id"], (await self.call("open"))["config_id"])
+
+    async def test_board_diagnostics_are_admin_only(self):
+        await self.setup_guest()
+        source = self.s.source
+        source.history_available = lambda: False
+        source.has_service = lambda domain, op: domain != "absent"
+        source.states[TEMP].state = "unavailable"
+        source.config["views"].append(
+            {
+                "title": "Other",
+                "cards": [
+                    {"type": "statistics-graph", "entity": "sensor.missing"},
+                    {"type": "history-graph"},
+                    {
+                        "type": "button",
+                        "tap_action": {
+                            "action": "perform-action",
+                            "perform_action": "absent.start",
+                        },
+                    },
+                    {
+                        "type": "button",
+                        "hold_action": {
+                            "action": "call-service",
+                            "service": "script.run",
+                        },
+                    },
+                    {
+                        "type": "button",
+                        "tap_action": {
+                            "action": "call-service",
+                            "service": "light.toggle",
+                        },
+                    },
+                ],
+            }
+        )
+        report = await self.s.admin({"op": "preview", "board": "house"})
+        self.assertFalse(report["history_available"])
+        self.assertEqual(
+            {i["code"] for i in report["issues"]},
+            {
+                "state_unavailable",
+                "missing_state",
+                "missing_service",
+                "blocked_service",
+                "no_recorder",
+                "guest_limit",
+            },
+        )
+        self.assertFalse(any(i["name"] == "light.toggle" for i in report["issues"]))
+        self.assertNotIn("issues", await self.call("open"))
+        self.assertNotIn("issues", await self.call("update"))
+
     async def test_approved_attributes(self):
         state = self.s.source.states[TEMP]
         state.attributes.update(heat_index=21, access_token="hidden")

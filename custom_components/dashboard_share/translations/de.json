@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Dashboard Share einrichten",
-        "description": "Teile Lovelace-Dashboards oder einzelne Tabs mit eigenen Gastkonten. Du bestimmst, wann Gäste zugreifen und welche Entitäten sie sehen oder bedienen können.\n\nNach der Einrichtung öffnest du als Administrator **Dashboard Share → Neue Freigabe** in der Seitenleiste. Erst wenn du dort speicherst, entsteht eine Freigabe."
+        "description": "Teile Lovelace-Dashboards oder einzelne Tabs mit eigenen Gastkonten. Du bestimmst, wann Gäste zugreifen und welche Entitäten sie sehen oder bedienen können.\n\nNach der Einrichtung öffnest du als Administrator **Dashboard Share → Neue Freigabe** in der Seitenleiste. Der Assistent führt dich durch Gastkonto, Zugriffszeiten und Rechte. Du kannst ihn jederzeit überspringen und im vollständigen Formular weiterarbeiten. Erst wenn du dort speicherst, entsteht eine Freigabe."
       }
     },
     "abort": {

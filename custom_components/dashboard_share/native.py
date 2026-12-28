@@ -71,6 +71,17 @@ def bounded(value, minimum, maximum):
     )
 
 
+SWITCHABLE = ("light", "switch", "input_boolean", "fan")
+SWITCH_ACTIONS = ("toggle", "turn_on", "turn_off")
+
+
+def permitted_service(domain, op):
+    return (domain in SWITCHABLE and op in SWITCH_ACTIONS) or (domain, op) in (
+        ("input_number", "set_value"),
+        ("input_select", "select_option"),
+    )
+
+
 def action(state, request):
     """No generic service forwarding, templates, areas, device targets or scripts."""
     eid = state.entity_id
@@ -84,11 +95,8 @@ def action(state, request):
         status=403,
     )
     args = args.copy()
-    if domain in ("light", "switch", "input_boolean", "fan") and op in (
-        "toggle",
-        "turn_on",
-        "turn_off",
-    ):
+    check(permitted_service(domain, op), status=403)
+    if domain in SWITCHABLE:
         if domain == "light" and op == "turn_on":
             for k, hi in (
                 ("brightness", 255),

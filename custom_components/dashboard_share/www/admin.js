@@ -44,6 +44,182 @@ function tick(label, checked, onChange) {
   el.append(box, node("span", label));
   return el;
 }
+// Decode locally and re-encode pixels only. Never pass through file metadata or URLs.
+async function snapshot(file) {
+  if (!file || !["image/png","image/jpeg","image/webp"].includes(file.type) || file.size>8388608)
+    throw Error();
+  return encodePixels(await createImageBitmap(file));
+}
+
+function encodePixels(bitmap) {
+  try {
+    const canvas = document.createElement("canvas");
+    for (const limit of [1280,960,720,480]) {
+      const scale = Math.min(1,limit/Math.max(bitmap.width,bitmap.height));
+      canvas.width = Math.max(1,Math.round(bitmap.width*scale));
+      canvas.height = Math.max(1,Math.round(bitmap.height*scale));
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(0,0,canvas.width,canvas.height);
+      ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
+      const encoded = canvas.toDataURL("image/jpeg",0.85).split(",")[1];
+      if (encoded && encoded.length<=185000) return encoded;
+    }
+    throw Error();
+  } finally {
+    bitmap.close();
+  }
+}
+
+// Keep the full frame local. End screen sharing before displaying the crop editor.
+async function captureCard(box,t,apply) {
+  const stream = await navigator.mediaDevices.getDisplayMedia({video:true,audio:false});
+  const video = document.createElement("video");
+  let frame;
+  try {
+    video.muted = true;
+    video.srcObject = stream;
+    await video.play();
+    frame = await createImageBitmap(video);
+  } finally {
+    stream.getTracks().forEach(track=>track.stop());
+    video.srcObject = null;
+  }
+  if (!box.isConnected) return frame.close();
+  const dialog = node("dialog","","crop");
+  const surface = node("div","","crop-area");
+  const canvas = node("canvas","");
+  canvas.width = frame.width;
+  canvas.height = frame.height;
+  canvas.getContext("2d").drawImage(frame,0,0);
+  frame.close();
+  const selection = node("div","","crop-outline");
+  selection.hidden = true;
+  surface.append(canvas,selection);
+  const title = node("h3",t("crop_title"));
+  title.id = "crop-title";
+  dialog.setAttribute("aria-labelledby",title.id);
+  const cancel = btn(t("cancel"),()=>dialog.close());
+  const accept = btn(t("crop_ok"),async()=>{
+    const {x,y,width,height} = area;
+    accept.disabled = true;
+    try {
+      const pixels = await createImageBitmap(canvas,x,y,width,height);
+      if (box.isConnected && dialog.open) apply(encodePixels(pixels));
+      else pixels.close();
+      dialog.close();
+    } catch {
+      title.textContent = t("bad_shot");
+    }
+  },"primary");
+  accept.disabled = true;
+  let start,area;
+  function point(ev) {
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x:Math.round(canvas.width*Math.max(0,Math.min(1,(ev.clientX-rect.left)/rect.width))),
+      y:Math.round(canvas.height*Math.max(0,Math.min(1,(ev.clientY-rect.top)/rect.height)))
+    };
+  }
+  canvas.onpointerdown = ev=>{
+    if (!ev.isPrimary || ev.button!==0) return;
+    canvas.setPointerCapture(ev.pointerId);
+    area = null;
+    start = point(ev);
+    selection.hidden = accept.disabled = true;
+  };
+  canvas.onpointermove = ev=>{
+    if (!start || !canvas.hasPointerCapture(ev.pointerId)) return;
+    const end = point(ev);
+    area = {x:Math.min(start.x,end.x),y:Math.min(start.y,end.y),
+      width:Math.abs(end.x-start.x),height:Math.abs(end.y-start.y)};
+    selection.hidden = false;
+    selection.style.left = area.x/canvas.width*100+"%";
+    selection.style.top = area.y/canvas.height*100+"%";
+    selection.style.width = area.width/canvas.width*100+"%";
+    selection.style.height = area.height/canvas.height*100+"%";
+  };
+  canvas.onpointerup = ev=>{
+    if (!start || !canvas.hasPointerCapture(ev.pointerId)) return;
+    canvas.onpointermove(ev);
+    start = null;
+    accept.disabled = !area || area.width<8 || area.height<8;
+  };
+  canvas.onpointercancel = ()=>{start = null;accept.disabled = true;};
+  const controls = node("div","","actions");
+  controls.append(cancel,accept);
+  dialog.append(title,node("p",t("crop_help")),surface,controls);
+  dialog.onclose = ()=>{canvas.width = canvas.height = 0;dialog.remove();};
+  box.append(dialog);
+  dialog.showModal();
+}
+
+function cardFallback(card,grant,t,changed) {
+  const box = node("div","","snapshot");
+  box.dataset.cardId = card.id;
+  const title = card.view+" · "+card.type+" · "+card.slot;
+  const file = document.createElement("input");
+  file.type = "file";
+  file.accept = "image/png,image/jpeg,image/webp";
+  file.ariaLabel = t("choose_shot")+" · "+title;
+  const preview = node("img","");
+  preview.alt = t("shot_preview")+" · "+title;
+  const message = node("p","","muted");
+  message.setAttribute("role","status");
+  const live = tick(t("trust_card"),false,on=>set(on?"live":null));
+  const remove = btn(t("clear_shot"),()=>set(null));
+  const pick = btn(t("choose_shot"),()=>file.click());
+  const actions = node("div","","actions");
+  if (navigator.mediaDevices?.getDisplayMedia) {
+    actions.append(btn(t("capture_shot"),async()=>{
+      try {
+        await captureCard(box,t,set);
+      } catch (error) {
+        if (error.name!=="NotAllowedError" && error.name!=="AbortError")
+          message.textContent = t("bad_shot");
+      }
+    },"secondary","camera-outline"));
+  }
+  actions.append(pick,remove);
+  const detected = customElements.get(card.type.slice(7));
+  box.append(node("strong",title),node("p",detected?t("card_known"):t("card_unknown"),"muted"),
+    live,actions,preview,message);
+  file.hidden = true;
+  box.append(file);
+  function set(value) {
+    if (!box.isConnected) return;
+    if (value) grant.cards[card.id] = value;
+    else delete grant.cards[card.id];
+    const grantPanel = box.parentNode;
+    changed();
+    const current = grantPanel.querySelector(`.snapshot[data-card-id="${card.id}"]`);
+    current?.focus({preventScroll:true});
+  }
+  async function load(file) {
+    try {
+      const image = await snapshot(file);
+      if (box.isConnected) set(image);
+    } catch {
+      message.textContent = t("bad_shot");
+    }
+  }
+  file.onchange = ()=>{ if (file.files.length) load(file.files[0]); };
+  box.tabIndex = 0;
+  box.onpaste = ev=>{
+    const image = ev.clipboardData?.files[0];
+    if (image) {
+      ev.preventDefault();
+      load(image);
+    }
+  };
+  const value = grant.cards[card.id];
+  live.querySelector("input").checked = value==="live";
+  remove.hidden = preview.hidden = !value || value==="live";
+  if (!preview.hidden) preview.src = "data:image/jpeg;base64,"+value;
+  message.textContent = !value ? t("locked_card") : value==="live" ? t("card_live") : t("shot_visible");
+  return box;
+}
+
 class ShareAdmin extends HTMLElement {
   constructor() {
     super();
@@ -360,9 +536,11 @@ class ShareAdmin extends HTMLElement {
             <label class="tick"><input type="checkbox" name="permanent"> ${t("permanent")}</label>
           </div>
         </section>
-        <h2>${t("permissions")}</h2>
-        <p>${t("choose")}</p><p class="disclosure">${t("disclosure")}</p>
-        <div class="boards"></div>
+        <section>
+          <h2>${t("permissions")}</h2>
+          <p>${t("choose")}</p><p class="disclosure">${t("disclosure")}</p>
+          <div class="boards"></div>
+        </section>
         <footer class="save-bar"><span class="summary"></span>
           <button type="submit" class="primary save-action">${t("save")}</button>
         </footer>
@@ -372,7 +550,6 @@ class ShareAdmin extends HTMLElement {
     const sections = ["account-outline","calendar-clock","view-dashboard-outline"];
     form.querySelectorAll("h2").forEach((heading,i)=>heading.prepend(icon(sections[i])));
     form.querySelector(".disclosure").prepend(icon("alert-outline"));
-    form.querySelector("[type=submit]").prepend(icon("content-save-outline"));
     form.querySelector("h1").textContent = user ? t("edit_account") : t("new_account");
     form.querySelector(".bar").append(btn(t("cancel"),()=>this.list()));
     form.querySelector(".timezone").textContent = t("timezone",{zone:this.zone});
@@ -411,11 +588,23 @@ class ShareAdmin extends HTMLElement {
     const boards = form.querySelector(".boards");
     if (!Object.keys(this.catalog).length) boards.append(node("p",t("no_boards")));
     for (const key of new Set([...Object.keys(user?.grants || {}), ...Object.keys(this.catalog)])) {
-      const old = user?.grants[key];
+      const saved = user?.grants[key];
       const board = this.catalog[key];
       const card = node("article","","card");
       const choices = node("div","");
-      const toggle = async on => {
+      const refresh = btn(t("reload_board"),()=>toggle(true,true),"secondary","refresh");
+      let draft = saved;
+      const toggle = async (on,reloading=false) => {
+        const previous = grants.get(key);
+        if (!reloading) draft = saved;
+        if (reloading && previous) draft = {
+          ...previous, native:false, tabs:previous.tabs && [...previous.tabs],
+          entities:[...previous.ids],
+          attributes:Object.fromEntries([...previous.ids].map(id=>[id,[...previous.attributes[id]]]))
+        };
+        const old = draft;
+        refresh.hidden = !on;
+        refresh.disabled = on;
         choices.replaceChildren();
         grants.delete(key);
         if (on) grants.set(key,null);
@@ -425,6 +614,7 @@ class ShareAdmin extends HTMLElement {
         choices.append(pending);
         const data = board && await this.api({op:"preview",board:key});
         if (!choices.contains(pending)) return;
+        refresh.disabled = false;
         if (!data) {
           pending.textContent = t("unavailable");
           return;
@@ -435,6 +625,8 @@ class ShareAdmin extends HTMLElement {
         const attributes=Object.fromEntries(data.items.map(item=>[item.entity,
           new Set((old?.attributes?.[item.entity]||[]).filter(key=>item.attributes.includes(key)))]));
         const grant = {fp2:!!old?.fp2 && data.fp2,tabs:old && !old.tabs ? null : tabs,attributes,edit:old?.edit==="original"?"original":"none",native:!!old?.native,history:!!old?.history,control:!!old?.control,details:old?.details || false,ids};
+        grant.cards = Object.fromEntries((data.cards || []).filter(card=>old?.cards?.[card.id])
+          .map(card=>[card.id,old.cards[card.id]]));
         grants.set(key,grant);
         const access = node("label",t("edit_right"));
         const mode = document.createElement("select");
@@ -482,6 +674,14 @@ class ShareAdmin extends HTMLElement {
         });
         const fp2Help = node("p",t("fp2_help"),"muted");
         choices.replaceChildren(whole,tabList,scope,fp2,fp2Help,approval);
+        const report = node("details","","diagnostics");
+        const findings = node("ul","");
+        const caption = node("summary","");
+        report.append(caption,findings);
+        report.open = true;
+        const shots = node("div","","snapshots");
+        choices.prepend(report,shots);
+        if (reloading) choices.insertBefore(node("p",t("review_reload"),"disclosure"),report);
         function scopeChanged() {
           grant.native = false;
           approval.querySelector("input").checked = false;
@@ -489,10 +689,18 @@ class ShareAdmin extends HTMLElement {
         }
         const rights = node("details","","permissions");
         rights.open = grant.history || grant.control || grant.details || grant.edit==="original";
-        rights.append(node("summary",t("extras")),access,hint,
-          tick(t("allow_history"),grant.history,v=>grant.history=v),
+        const history = tick(t("allow_history"),grant.history,v=>grant.history=v);
+        rights.append(node("summary",t("extras")),access,hint,history,
           tick(t("allow_controls"),grant.control,v=>grant.control=v),
           tick(t("allow_details"),grant.details,v=>grant.details=v));
+        if (!data.history_available) {
+          const historyBox = history.querySelector("input");
+          historyBox.disabled = !grant.history;
+          historyBox.onchange = () => {
+            grant.history = false;
+            historyBox.disabled = true;
+          };
+        }
         if (old && old.entities.length!==ids.size) choices.append(node("p",t("missing_entities")));
         const counter = node("b","");
         const warning = node("p",t("no_live"),"muted");
@@ -530,6 +738,19 @@ class ShareAdmin extends HTMLElement {
         };
         function render() {
           tabList.hidden = !grant.tabs;
+          findings.replaceChildren();
+          const issues = data.issues.filter(issue=>!grant.tabs || !grant.tabs.size || tabs.has(issue.tab));
+          for (const issue of issues) {
+            findings.append(node("li",issue.view+" · "+issue.name+" — "+t(issue.code)));
+          }
+          if (!data.history_available) findings.append(node("li",t("history_offline")));
+          report.hidden = !findings.childElementCount;
+          caption.textContent = t("board_findings",{count:findings.childElementCount});
+          const cards = (data.cards || []).filter(card=>!grant.tabs || tabs.has(card.tab));
+          grant.activeCards = new Set(cards.map(card=>card.id));
+          shots.hidden = !cards.length;
+          shots.replaceChildren(node("h3",t("shot_title")),node("p",t("shot_help"),"muted"));
+          for (const card of cards) shots.append(cardFallback(card,grant,t,scopeChanged));
           const names = data.tabs.filter(tab=>tabs.has(tab.key)).map(tab=>tab.title);
           scope.textContent = !grant.tabs ? t("all_tabs") : names.length
             ? t("shared_tabs",{names:names.join(", ")}) : t("missing_tabs");
@@ -590,14 +811,65 @@ class ShareAdmin extends HTMLElement {
         choices.append(node("h3",t("live")),search,all,empty,warning,rows,rights);
         render();
       };
-      card.append(tick(board?.title || t("removed"),!!old,toggle),choices);
+      const heading = node("div","","bar board-heading");
+      refresh.hidden = !saved;
+      heading.append(tick(board?.title || t("removed"),!!saved,toggle),refresh);
+      card.append(heading,choices);
       boards.append(card);
-      if (old) toggle(true);
+      if (saved) toggle(true);
     }
+    const submit = form.querySelector("[type=submit]");
+    const steps = [...form.querySelectorAll(":scope > section")];
+    const lastStep = steps.length - 1;
+    let step = user ? null : 0;
+    const guide = node("div","","bar guide");
+    const progress = node("strong","");
+    progress.setAttribute("role","status");
+    const skip = btn(t("skip_guide"),()=>showStep(null));
+    const back = btn(t("previous_step"),()=>showStep(step-1));
+    guide.append(progress,skip);
+    if (!user) {
+      steps[0].before(guide);
+      summary.before(back);
+    }
+    const showStep = index => {
+      step = index;
+      guide.hidden = index===null;
+      back.hidden = !index;
+      summary.hidden = index!==null && index<lastStep;
+      submit.replaceChildren();
+      if (summary.hidden) submit.textContent = t("next_step");
+      else submit.append(icon("content-save-outline"),t("save"));
+      for (const [i,section] of steps.entries()) section.hidden = index!==null && index!==i;
+      if (index!==null) progress.textContent = t("step_count",{current:index+1,total:steps.length});
+      if (index===0 || index===null) fields.username.focus({preventScroll:true});
+      else {
+        const heading = steps[index].querySelector("h2");
+        heading.tabIndex = -1;
+        heading.focus({preventScroll:true});
+      }
+      this.root.querySelector(".page").scrollTop = 0;
+    };
+    showStep(step);
+    // Hidden sections retain their values. Reveal a field before native validation focuses it.
+    form.addEventListener("invalid",event=>{
+      const index = steps.findIndex(section=>section.contains(event.target));
+      if (step!==null && index>=0 && index<step) showStep(index);
+    },true);
     form.onsubmit = async ev => {
       ev.preventDefault();
+      if (submit.disabled) return;
+      if (!user && !/^[a-z0-9][a-z0-9._-]{1,47}$/i.test(fields.username.value.trim())) {
+        if (step!==null && step!==0) showStep(0);
+        fields.username.setCustomValidity(t("username_format"));
+        fields.username.reportValidity();
+        fields.username.setCustomValidity("");
+        return;
+      }
+      if (step===0) return showStep(1);
       const invalid = (field,message)=>{
         this.notice.textContent = "";
+        if (step!==null && step!==1) showStep(1);
         field.focus();
         field.scrollIntoView({block:"center"});
         timeError.textContent = message;
@@ -609,6 +881,7 @@ class ShareAdmin extends HTMLElement {
         return invalid(last,t("date_order"));
       if ((start.value || end.value) && (!start.value || !end.value || start.value===end.value))
         return invalid(start.value?end:start,t("time_pair"));
+      if (step===1) return showStep(lastStep);
       if ([...grants.values()].some(g=>g?.tabs?.size===0)) {
         this.notice.textContent = t("missing_tabs");
         this.notice.scrollIntoView();
@@ -621,17 +894,19 @@ class ShareAdmin extends HTMLElement {
       }
       const body = {op:"save",version:user?.version, ...Object.fromEntries(new FormData(form)),
         minutes:Number(fields.minutes.value)||60,permanent:fields.permanent.checked,active:fields.active.checked,days:[...selected].sort(),
-        grants:Object.fromEntries([...grants].map(([key,g])=>[key,{...(g.tabs?{tabs:[...g.tabs]}:{whole:true}),native:g.native,fp2:!!g.fp2,history:g.history,control:g.control,details:g.details,edit:g.edit,attributes:Object.fromEntries([...g.ids].filter(id=>g.attributes[id].size).map(id=>[id,[...g.attributes[id]]])),entities:[...g.ids]}]))};
-      const submit = form.querySelector("[type=submit]");
-      submit.disabled = true;
+        grants:Object.fromEntries([...grants].map(([key,g])=>[key,{...(g.tabs?{tabs:[...g.tabs]}:{whole:true}),native:g.native,cards:Object.fromEntries(Object.entries(g.cards).filter(([id])=>g.activeCards.has(id))),fp2:!!g.fp2,history:g.history,control:g.control,details:g.details,edit:g.edit,attributes:Object.fromEntries([...g.ids].filter(id=>g.attributes[id].size).map(id=>[id,[...g.attributes[id]]])),entities:[...g.ids]}]))};
+      if (new Blob([JSON.stringify(body)]).size>250000) {
+        this.notice.textContent = t("shots_large");
+        this.notice.scrollIntoView();
+        return;
+      }
+      submit.disabled = back.disabled = skip.disabled = true;
       if (await this.api(body)) {
         this.query = this.filterStatus = "";
         await this.list(!body.active ? t("inactive") : user ? t("saved") : t("created"), !user && body.active);
       }
-      submit.disabled = false;
+      submit.disabled = back.disabled = skip.disabled = false;
     };
-    this.root.querySelector(".page").scrollTop = 0;
-    fields.username.focus({preventScroll:true});
   }
 }
 if (!customElements.get("dashboard-share-admin")) customElements.define("dashboard-share-admin",ShareAdmin);

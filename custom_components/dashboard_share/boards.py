@@ -1,10 +1,14 @@
 """Index Lovelace references for state and write permissions."""
 
+import base64
+import hashlib
+import json
 import re
 from collections import Counter
 from copy import deepcopy
 
 from .access import check, string
+from .native import permitted_service
 
 EDITABLE = {"tile", "entity", "button", "gauge", "sensor", "light"}
 ENTITY = re.compile(r"[a-z0-9_]+\.[a-z0-9_]+")
@@ -66,6 +70,84 @@ def scoped(config, grant):
     return {**config, "views": [config["views"][i] for i in positions]}, positions
 
 
+def custom_cards(config, choices, *, catalog=None):
+    """Bind each decision to its view, slot and exact configuration."""
+
+    def visit(value, path, tab):
+        if isinstance(value, list):
+            return [visit(item, (*path, i), tab) for i, item in enumerate(value)]
+        if not isinstance(value, dict):
+            return value
+        kind = value.get("type")
+        if (
+            isinstance(kind, str)
+            and kind.lower().startswith("custom:")
+            and not kind.lower().startswith("custom:fp2-")
+        ):
+            identity = json.dumps(
+                [tab["key"], path, value], sort_keys=True, default=str
+            )
+            key = hashlib.sha256(identity.encode()).hexdigest()
+            if catalog is not None:
+                catalog.append(
+                    {
+                        "id": key,
+                        "type": kind,
+                        "view": tab["title"],
+                        "tab": tab["key"],
+                        "slot": " / ".join(
+                            str(i + 1) for i in path if isinstance(i, int)
+                        ),
+                    }
+                )
+            choice = choices.get(key)
+            if choice != "live":
+                if choice:
+                    return {
+                        "type": "picture",
+                        "image": "data:image/jpeg;base64," + choice,
+                        "tap_action": {"action": "none"},
+                        "hold_action": {"action": "none"},
+                    }
+                return {"type": "markdown", "content": "🔒"}
+        return {k: visit(v, (*path, k), tab) for k, v in value.items()}
+
+    views = list(config.get("views", []))
+    for tab in tab_catalog(config):
+        index = tab["index"]
+        views[index] = visit(views[index], () if tab["key"] else (index,), tab)
+    return {**config, "views": views} if "views" in config else config
+
+
+def card_options(config):
+    cards = []
+    custom_cards(config, {}, catalog=cards)
+    return cards
+
+
+def validate_cards(config, choices):
+    check(isinstance(choices, dict), "invalid_snapshot")
+    if not choices:
+        return
+    allowed = {card["id"] for card in card_options(config)}
+    for key, value in choices.items():
+        check(key in allowed and isinstance(value, str), "invalid_snapshot")
+        if value == "live":
+            continue
+        check(
+            len(value) <= 185000
+            and re.fullmatch(r"[a-zA-Z0-9+/]+={0,2}", value)
+            and len(value) % 4 == 0,
+            "invalid_snapshot",
+        )
+        raw = base64.b64decode(value, validate=True)
+        check(
+            raw.startswith(bytes.fromhex("ffd8ff"))
+            and raw.endswith(bytes.fromhex("ffd9")),
+            "invalid_snapshot",
+        )
+
+
 def guest_cards(config, allow_fp2=False, entities=None):
     """Filter FP2 cards before indexing or sending a guest copy. Never edit storage."""
 
@@ -93,6 +175,83 @@ def guest_cards(config, allow_fp2=False, entities=None):
         return result
 
     return visit(config)
+
+
+def diagnostics(config, source, tabs):
+    """Report configuration and runtime limits to administrators only."""
+    issues = []
+    seen = set()
+
+    def warn(code, name):
+        key = (info["index"], code, name)
+        if key not in seen:
+            seen.add(key)
+            issues.append(
+                {"tab": info["key"], "view": info["title"], "code": code, "name": name}
+            )
+
+    def service(name):
+        if not isinstance(name, str) or not ENTITY.fullmatch(name):
+            return
+        domain, op = name.split(".")
+        if not source.has_service(domain, op):
+            warn("missing_service", name)
+        elif not permitted_service(domain, op):
+            warn("blocked_service", name)
+
+    def visit(value):
+        if isinstance(value, list):
+            for item in value:
+                visit(item)
+        if not isinstance(value, dict):
+            return
+        kind = value.get("type")
+        if isinstance(kind, str):
+            if kind == "history-graph" and not source.history_available():
+                warn("no_recorder", kind)
+            if kind in ("statistics-graph", "statistic") or kind.startswith("energy-"):
+                warn("guest_limit", kind)
+            if kind.startswith("custom:") and not kind.startswith("custom:fp2-"):
+                warn("custom_check", kind)
+        if kind == "weather-forecast" and value.get("show_forecast", True):
+            if not source.has_service("weather", "get_forecasts"):
+                warn("missing_service", "weather.get_forecasts")
+        if value.get("camera_view") == "live":
+            warn("guest_limit", "camera_view: live")
+        for key in ("tap_action", "hold_action", "double_tap_action"):
+            action = value.get(key)
+            if not isinstance(action, dict):
+                continue
+            if action.get("action") in ("call-service", "perform-action"):
+                service(action.get("perform_action") or action.get("service"))
+            elif action.get("action") == "toggle":
+                eid = value.get("entity")
+                if isinstance(eid, str) and ENTITY.fullmatch(eid):
+                    service(eid.split(".")[0] + ".toggle")
+        for key in (
+            "sections",
+            "cards",
+            "card",
+            "badges",
+            "entities",
+            "elements",
+            "chips",
+            "header",
+            "footer",
+            "children",
+        ):
+            visit(value.get(key))
+
+    for info in tabs or tab_catalog(config):
+        view = config["views"][info["index"]]
+        for eid in references({"views": [view]}):
+            state = source.state(eid)
+            if state is None:
+                warn("missing_state", eid)
+            elif state.state in ("unknown", "unavailable"):
+                warn("state_unavailable", eid)
+        visit(view)
+    return issues
 
 
 def references(config):

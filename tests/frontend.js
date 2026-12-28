@@ -61,6 +61,8 @@ customElements.define("home-assistant", class extends HTMLElement {
           toggle.onclick = () => ask("call_service", {
             domain:id.split(".")[0], service:"toggle", target:{entity_id:id}
           });
+        } else if (card.type === "picture") {
+          add(wrapper,"img").src = card.image;
         } else if (card.type.startsWith("custom:")) {
           const el = add(wrapper, card.type.slice(7));
           el.setConfig?.(card);
