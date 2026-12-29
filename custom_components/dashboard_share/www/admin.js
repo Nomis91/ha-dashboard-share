@@ -291,6 +291,7 @@ class ShareAdmin extends HTMLElement {
   }
   async list(message = "", showLinks = false) {
     const {t}=this.labels;
+    this.root.querySelector(".save-bar")?.remove();
     this.notice.textContent = message || t("loading");
     const result = await this.api({op:"list"});
     if (!result) {
@@ -504,11 +505,12 @@ class ShareAdmin extends HTMLElement {
     details.append(node("summary",t("more_links")),form);
     section.append(details);
   }
-  form(user) {
+  form(user, guided = !user) {
     const {t,days,modes}=this.labels;
+    this.root.querySelector(".save-bar")?.remove();
     this.notice.textContent = "";
     this.content.innerHTML = `
-      <form>
+      <form id="share-editor">
         <div class="bar"><h1></h1></div>
         <section class="card">
           <h2>${t("account_step")}</h2>
@@ -541,17 +543,25 @@ class ShareAdmin extends HTMLElement {
           <p>${t("choose")}</p><p class="disclosure">${t("disclosure")}</p>
           <div class="boards"></div>
         </section>
-        <footer class="save-bar"><span class="summary"></span>
-          <button type="submit" class="primary save-action">${t("save")}</button>
-        </footer>
       </form>`;
     const form = this.content.querySelector("form");
+    // Keep actions outside the scrolling page, even when the panel is embedded.
+    const footer = node("footer","","save-bar");
+    const cancel = btn(t("cancel"),()=>this.list(),"cancel-action");
+    const reset = btn(t("reset_form"),()=>{
+      if (confirm(t("confirm_reset"))) this.form(user,false);
+    });
+    const summary = node("span","","summary");
+    const submit = node("button","","primary save-action");
+    submit.type = "submit";
+    submit.setAttribute("form",form.id);
+    footer.append(cancel,reset,summary,submit);
+    this.root.append(footer);
     const fields = form.elements;
     const sections = ["account-outline","calendar-clock","view-dashboard-outline"];
     form.querySelectorAll("h2").forEach((heading,i)=>heading.prepend(icon(sections[i])));
     form.querySelector(".disclosure").prepend(icon("alert-outline"));
     form.querySelector("h1").textContent = user ? t("edit_account") : t("new_account");
-    form.querySelector(".bar").append(btn(t("cancel"),()=>this.list()));
     form.querySelector(".timezone").textContent = t("timezone",{zone:this.zone});
     for (const name of ["username","first","last","start","end"]) fields[name].value = user?.[name] || "";
     fields.username.readOnly = !!user;
@@ -579,7 +589,6 @@ class ShareAdmin extends HTMLElement {
       }));
     }
     const grants = new Map();
-    const summary = form.querySelector(".summary");
     function summarize() {
       const count = [...grants.values()].reduce((sum,g)=>sum+(g?.ids.size || 0),0);
       summary.textContent = t("selection_summary",{boards:grants.size,count});
@@ -818,17 +827,16 @@ class ShareAdmin extends HTMLElement {
       boards.append(card);
       if (saved) toggle(true);
     }
-    const submit = form.querySelector("[type=submit]");
     const steps = [...form.querySelectorAll(":scope > section")];
     const lastStep = steps.length - 1;
-    let step = user ? null : 0;
+    let step = guided ? 0 : null;
     const guide = node("div","","bar guide");
     const progress = node("strong","");
     progress.setAttribute("role","status");
     const skip = btn(t("skip_guide"),()=>showStep(null));
     const back = btn(t("previous_step"),()=>showStep(step-1));
     guide.append(progress,skip);
-    if (!user) {
+    if (guided) {
       steps[0].before(guide);
       summary.before(back);
     }
@@ -836,6 +844,7 @@ class ShareAdmin extends HTMLElement {
       step = index;
       guide.hidden = index===null;
       back.hidden = !index;
+      reset.hidden = index!==null;
       summary.hidden = index!==null && index<lastStep;
       submit.replaceChildren();
       if (summary.hidden) submit.textContent = t("next_step");
@@ -900,12 +909,12 @@ class ShareAdmin extends HTMLElement {
         this.notice.scrollIntoView();
         return;
       }
-      submit.disabled = back.disabled = skip.disabled = true;
+      submit.disabled = back.disabled = skip.disabled = cancel.disabled = reset.disabled = true;
       if (await this.api(body)) {
         this.query = this.filterStatus = "";
         await this.list(!body.active ? t("inactive") : user ? t("saved") : t("created"), !user && body.active);
       }
-      submit.disabled = back.disabled = skip.disabled = false;
+      submit.disabled = back.disabled = skip.disabled = cancel.disabled = reset.disabled = false;
     };
   }
 }

@@ -51,6 +51,8 @@
     "edit_account": "Konto bearbeiten",
     "new_account": "Neue Freigabe",
     "cancel": "Abbrechen",
+    "reset_form": "Zurücksetzen",
+    "confirm_reset": "Alle ungespeicherten Änderungen an dieser Freigabe verwerfen und das Formular zurücksetzen?",
     "keep_password": "Leer lassen zum Beibehalten",
     "no_boards": "Keine Lovelace-Dashboards gefunden.",
     "loading": "Entitäten werden geladen …",

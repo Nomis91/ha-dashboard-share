@@ -8,7 +8,7 @@
 
 ## Deutsch
 
-**Version 0.7.0** · [Sicherheit und offene Meldungen](SECURITY.md#deutsch) · [Neue Sprachen und Funktionen](CONTRIBUTING.md#deutsch)
+**Version 0.7.1** · [Sicherheit und offene Meldungen](SECURITY.md#deutsch) · [Neue Sprachen und Funktionen](CONTRIBUTING.md#deutsch)
 
 Gib Gästen Zugriff auf einzelne Dashboards, ohne ein Home-Assistant-Konto für sie anzulegen. Zum Beispiel kann eine Ferienwohnung am Anreisetag ab 15 Uhr ein eigenes Dashboard mit Raumtemperatur und Lichtsteuerung anbieten.
 
@@ -22,7 +22,7 @@ Gib Gästen Zugriff auf einzelne Dashboards, ohne ein Home-Assistant-Konto für 
 
 ### Erste Freigabe anlegen
 
-Der Assistent führt dich durch Gastkonto, Zugriffszeiten und Rechte. Du kannst ihn jederzeit überspringen und im vollständigen Formular weiterarbeiten.
+Der Assistent führt dich durch Gastkonto, Zugriffszeiten und Rechte. Du kannst ihn jederzeit überspringen und im vollständigen Formular weiterarbeiten. Die Schaltflächen bleiben beim Scrollen am unteren Rand sichtbar. **Abbrechen** schließt das Formular. **Zurücksetzen** verwirft nach Bestätigung deine Eingaben und stellt beim Bearbeiten die gespeicherten Werte wieder her.
 
 1. **Gastkonto** · Wähle **Neue Freigabe**. Vergib einen Benutzernamen und ein eigenes Kennwort mit mindestens 12 Zeichen. Lass **Konto aktiviert** eingeschaltet, wenn der Zugang im gewählten Zeitraum funktionieren soll.
 2. **Zugriffszeiten** · Wähle die erlaubten Tage. Leere Datums- und Zeitfelder erlauben ganztägigen Zugriff an diesen Tagen. Die Sitzungsdauer begrenzt die Zeit bis zur nächsten Anmeldung.
@@ -108,7 +108,7 @@ Verwende HTTPS oder einen vertrauenswürdigen VPN-Zugang, ein separates Browserp
 
 ## English
 
-**Version 0.7.0** · [Security and open advisories](SECURITY.md#english) · [Adding languages and features](CONTRIBUTING.md#english)
+**Version 0.7.1** · [Security and open advisories](SECURITY.md#english) · [Adding languages and features](CONTRIBUTING.md#english)
 
 Give guests access to selected dashboards without creating Home Assistant accounts for them. For example, a holiday rental can offer guests a dashboard with room temperature and lighting controls starting at 3 pm on arrival day.
 
@@ -122,7 +122,7 @@ Give guests access to selected dashboards without creating Home Assistant accoun
 
 ### Create your first share
 
-The wizard guides you through the guest account, access times and permissions. You can skip it at any time and continue in the full form.
+The wizard guides you through the guest account, access times and permissions. You can skip it at any time and continue in the full form. The action buttons stay visible at the bottom as you scroll. **Cancel** closes the form. **Reset** asks for confirmation before discarding your input and restores saved values when editing.
 
 1. **Guest account** · Select **New share**. Choose a username and a unique password of at least 12 characters. Leave **Account enabled** checked for access during the selected period.
 2. **Access times** · Select the allowed days. Leave dates and times blank for all-day access on those days. Session length determines when guests must sign in again.

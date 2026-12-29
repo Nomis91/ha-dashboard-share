@@ -51,6 +51,8 @@
     "edit_account": "Edit account",
     "new_account": "New share",
     "cancel": "Cancel",
+    "reset_form": "Reset",
+    "confirm_reset": "Discard all unsaved changes to this share and reset the form?",
     "keep_password": "Leave blank to keep current password",
     "no_boards": "No Lovelace dashboards found.",
     "loading": "Loading entities …",

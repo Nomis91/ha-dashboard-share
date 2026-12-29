@@ -33,9 +33,10 @@ async def admin_page(request):
 
 
 async def check_save_position(page):
-    save = page.locator("form [type=submit]")
+    save = page.locator(".save-bar [type=submit]")
     await expect(save).to_have_count(1)
-    for width, height in ((320, 640), (375, 810), (1070, 920)):
+    await expect(page.locator(".save-bar button:visible")).to_have_count(3)
+    for width, height in ((320, 640), (375, 810), (810, 375), (1070, 920)):
         await page.set_viewport_size({"width": width, "height": height})
         for fraction in (0, 0.5, 1):
             await page.locator(".page").evaluate(
@@ -45,6 +46,13 @@ async def check_save_position(page):
             box = await save.bounding_box()
             assert box and 0 <= width - box["x"] - box["width"] <= 32, box
             assert 0 <= height - box["y"] - box["height"] <= 32, box
+            for action in await page.locator(".save-bar button:visible").all():
+                await expect(action).to_be_in_viewport(ratio=1)
+                bounds = await action.bounding_box()
+                assert bounds["height"] >= 44 and bounds["width"] >= 44
+            assert await page.locator(".save-bar").evaluate(
+                "el => el.scrollWidth <= el.clientWidth"
+            )
         assert await page.locator(".page").evaluate(
             "el=>el.scrollWidth <= el.clientWidth"
         )
@@ -53,6 +61,19 @@ async def check_save_position(page):
         assert viewport["y"] + viewport["height"] <= footer["y"]
         last = await page.locator(".boards article").last.bounding_box()
         assert last and last["y"] + last["height"] <= box["y"], last
+    panel = page.locator("dashboard-share-admin")
+    await panel.evaluate(
+        "el => el.style.cssText = 'height:360px;width:375px;margin-top:64px'"
+    )
+    await page.locator(".page").evaluate("el => el.scrollTop = el.scrollHeight")
+    container = await panel.bounding_box()
+    footer = await page.locator(".save-bar").bounding_box()
+    assert footer["y"] + footer["height"] == container["y"] + container["height"]
+    for action in await page.locator(".save-bar button:visible").all():
+        await expect(action).to_be_in_viewport(ratio=1)
+        await action.focus()
+        await expect(action).to_be_focused()
+    await panel.evaluate("el => el.removeAttribute('style')")
     await page.locator(".page").evaluate("el => el.scrollTop = 0")
 
 
@@ -233,6 +254,9 @@ async def main():
         )
         await page.set_viewport_size({"width": 1070, "height": 920})
         await expect(page.get_by_text("Schritt 1 von 3")).to_be_visible()
+        await expect(page.locator(".save-bar button:visible")).to_have_text(
+            ["Abbrechen", "Weiter"]
+        )
         await expect(page.locator(".timezone")).to_be_hidden()
         await expect(page.get_by_role("button", name="Speichern")).to_have_count(0)
         await page.get_by_role("button", name="Weiter").click()
@@ -240,11 +264,20 @@ async def main():
         await page.locator("[name=username]").fill("vorlage")
         await page.get_by_role("button", name="Assistent überspringen").click()
         await expect(page.locator("[name=username]")).to_have_value("vorlage")
+        reset = page.get_by_role("button", name="Zurücksetzen", exact=True)
+        page.once("dialog", lambda d: asyncio.create_task(d.dismiss()))
+        await reset.click()
+        await expect(page.locator("[name=username]")).to_have_value("vorlage")
+        page.once("dialog", lambda d: asyncio.create_task(d.accept()))
+        await reset.click()
+        await expect(page.locator("[name=username]")).to_have_value("")
+        await page.locator("[name=username]").fill("vorlage")
         await expect(page.locator(".save-action")).to_have_text("Speichern")
         await page.locator(".save-action").click()
         await expect(page.locator("[name=password]")).to_be_focused()
         await expect(page.locator("form > section:visible")).to_have_count(3)
-        await page.get_by_role("button", name="Abbrechen").click()
+        await page.locator(".save-bar").get_by_role("button", name="Abbrechen").click()
+        await expect(page.locator(".save-bar")).to_have_count(0)
         assert not service.accounts
         await page.get_by_role("button", name="Neue Freigabe").click()
         await expect(page.locator("form h2 ha-icon")).to_have_count(3)
@@ -257,6 +290,9 @@ async def main():
         await page.locator("[name=username]").fill("gast")
         await page.locator("[name=password]").press("Enter")
         await expect(page.get_by_text("Schritt 2 von 3")).to_be_visible()
+        await expect(page.locator(".save-bar button:visible")).to_have_text(
+            ["Abbrechen", "Zurück", "Weiter"]
+        )
         await expect(page.locator(".timezone")).to_contain_text("Europe/Berlin")
         await check_schedule(page)
         await page.get_by_role("button", name="Zurück").click()
@@ -460,6 +496,14 @@ async def main():
         await status.select_option("write")
         await page.get_by_role("button", name="Edit", exact=True).click()
         await expect(page.locator(".guide")).to_have_count(0)
+        await expect(page.locator(".save-bar button:visible")).to_have_text(
+            ["Cancel", "Reset", "Save"]
+        )
+        await page.locator("[name=minutes]").fill("30")
+        page.once("dialog", lambda d: asyncio.create_task(d.accept()))
+        await page.locator(".save-bar").get_by_role("button", name="Reset").click()
+        await expect(page.locator("[name=minutes]")).to_have_value("60")
+        await expect(page.locator("[name=username]")).to_have_value("gast")
         await page.get_by_role(
             "checkbox", name="Share entire dashboard", exact=False
         ).uncheck()
