@@ -351,6 +351,47 @@ class AccessTests(unittest.IsolatedAsyncioTestCase):
             [{"title": "Home", "cards": [plan]}],
         )
 
+    async def test_first_board_uses_existing_permissions(self):
+        await self.setup_guest()
+        original = await self.call("open")
+        listed = await self.s.guest(
+            {"op": "list", "open_first": True}, self.token, "localhost"
+        )
+        self.assertEqual(listed.pop("boards"), {"house": "Wohnung"})
+        self.assertEqual(listed.pop("first_board"), "house")
+        self.assertEqual(listed, original)
+        with self.assertRaises(Denied):
+            await self.s.guest(
+                {"op": "list", "open_first": True}, "expired", "localhost"
+            )
+        self.assertEqual((await self.call("list"))["boards"], {"house": "Wohnung"})
+        self.s.source.catalog = lambda: {}
+        self.assertEqual(await self.call("list", open_first=True), {"boards": {}})
+
+    async def test_compact_list_skips_discovery_and_card_payloads(self):
+        await self.setup_guest()
+        user = self.s.accounts["gast"]
+        user["grants"]["house"]["cards"] = {"sample": "screenshot-data"}
+
+        async def unexpected():
+            self.fail("Supervisor discovery delayed the account list")
+
+        self.s.source.app_origins = unexpected
+        compact = await self.s.admin({"op": "list", "compact": True})
+        self.assertEqual(compact["origins"], [])
+        row = compact["users"][0]
+        self.assertTrue(row["has_cards"])
+        self.assertNotIn("screenshot-data", str(row))
+        self.assertNotIn("password", row)
+        args = {"op": "editor", "username": "gast", "version": row["version"]}
+        editor = (await self.s.admin(args))["user"]
+        self.assertEqual(editor["grants"], user["grants"])
+        self.assertNotIn("password", editor)
+        with self.assertRaises(Denied):
+            await self.s.admin({**args, "version": "outdated"})
+        with self.assertRaises(Denied):
+            await self.call("editor", username="gast", version=row["version"])
+
     async def test_native_config_and_states(self):
         await self.setup_guest()
         data = await self.call("open")

@@ -100,18 +100,22 @@ login.onsubmit=async ev=>{
   const btn=login.querySelector("button");
   btn.disabled=true;
   const data=await request("login",Object.fromEntries(new FormData(login)));
-  btn.disabled=false;
   login.reset();
-  if(!data) return;
+  if(!data) {
+    btn.disabled=false;
+    return;
+  }
   token=data.token;
-  const list=await request("list");
+  const list=await request("list",{open_first:true});
+  btn.disabled=false;
   if(!list) return;
   const entries=Object.entries(list.boards);
   if(!entries.length) return reset(t("no_shares"));
   for(const [key,title] of entries) $("nav").append(button(title,()=>select(key)));
-  await select(entries[0][0]);
+  const {boards,first_board,...initial} = list;
+  await select(first_board??entries[0][0],first_board?initial:null);
 };
-async function select(key) {
+async function select(key,loaded=null) {
   const seq=++serial;
   current=key;
   clearTimeout(timer);
@@ -119,7 +123,7 @@ async function select(key) {
   $("#mount").replaceChildren();
   $("#tools").replaceChildren();
   $("#status").textContent="";
-  const initial=await request("open");
+  const initial=loaded??await request("open");
   if(!initial||seq!==serial) return;
   live=initial;
   $("main").hidden=$("header").hidden=true;

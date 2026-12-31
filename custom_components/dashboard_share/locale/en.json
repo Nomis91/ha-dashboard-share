@@ -178,7 +178,22 @@
     "capture_shot": "Take screenshot",
     "crop_title": "Select the card area",
     "crop_help": "Drag a rectangle around the card. Only the marked area will be used. Check for private information.",
-    "crop_ok": "Use selection"
+    "crop_ok": "Use selection",
+    "page_before": "Previous",
+    "page_after": "Next page",
+    "page_range": "{first}–{last} of {total}",
+    "loading_accounts": "Loading accounts …",
+    "saving": "Saving share …",
+    "opening": "Opening share …",
+    "account_intro": "Set up separate sign-in credentials for your guest.",
+    "times_intro": "Choose the days and hours of access.",
+    "scope_intro": "Choose which tabs and live data guests can see.",
+    "account_tip": "Send the username and password to your guest separately.",
+    "times_tip": "Leave the dates blank for ongoing access. Weekday restrictions still apply.",
+    "scope_tip": "Choose a dashboard, select tabs and confirm the scope. Controls start disabled.",
+    "review_share": "Review share",
+    "pending_review": "Selection pending",
+    "tab_total": "{count} tabs"
   },
   "errors": {
     "board_missing": "Dashboard unavailable.",

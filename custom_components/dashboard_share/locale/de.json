@@ -178,7 +178,22 @@
     "capture_shot": "Screenshot aufnehmen",
     "crop_title": "Kartenausschnitt wählen",
     "crop_help": "Ziehe einen Rahmen um die Karte. Nur der markierte Ausschnitt wird übernommen. Prüfe, ob private Daten sichtbar sind.",
-    "crop_ok": "Ausschnitt übernehmen"
+    "crop_ok": "Ausschnitt übernehmen",
+    "page_before": "Vorherige",
+    "page_after": "Nächste",
+    "page_range": "{first}–{last} von {total}",
+    "loading_accounts": "Konten werden geladen …",
+    "saving": "Freigabe wird gespeichert …",
+    "opening": "Freigabe wird geöffnet …",
+    "account_intro": "Lege eigene Anmeldedaten für deinen Gast fest.",
+    "times_intro": "Wähle die erlaubten Tage und Zeiten.",
+    "scope_intro": "Bestimme, welche Tabs und Live-Daten sichtbar sind.",
+    "account_tip": "Sende den Benutzernamen und das Kennwort getrennt an deinen Gast.",
+    "times_tip": "Für dauerhaften Zugriff lass die Datumsfelder leer. Die erlaubten Wochentage gelten weiterhin.",
+    "scope_tip": "Wähle ein Dashboard, markiere die Tabs und bestätige den Umfang. Steuerung bleibt zunächst ausgeschaltet.",
+    "review_share": "Freigabe prüfen",
+    "pending_review": "Auswahl noch offen",
+    "tab_total": "{count} Tabs"
   },
   "errors": {
     "board_missing": "Dashboard ist nicht mehr verfügbar.",

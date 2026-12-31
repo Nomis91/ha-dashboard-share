@@ -193,6 +193,46 @@ async def check_guest_links(page, service):
     await expect(link).to_have_count(0)
 
 
+async def check_large_board(page):
+    """Check page limits, complete search, scoped selection and attributes."""
+    await page.evaluate("""() => {
+      const host = document.querySelector("dashboard-share-admin");
+      const api = host._hass.callApi;
+      host._hass.callApi = async (method,path,data)=>{
+        if (data.op!=="preview") return api(method,path,data);
+        const items=Array.from({length:5000},(_,i)=>({
+          name:"Demo "+i,view:"Test",entity:"sensor.demo_"+i,ordinary:true,
+          tabs:["title:Test"],ordinary_tabs:["title:Test"],attributes:["demo_attr"]
+        }));
+        return {items,tabs:[{key:"title:Test",title:"Test"}],issues:[],cards:[],history_available:true};
+      };
+      host.form(null,false);
+    }""")
+    await page.locator(".board-heading input").first.check()
+    await page.locator(".boards .tab-list").first.wait_for()
+    await page.locator(".board-heading + div > .tick input").first.check()
+    rows = page.locator(".entity")
+    await expect(rows).to_have_count(24)
+    await expect(page.locator(".pager")).to_contain_text("1–24 von 5000")
+    await rows.first.locator("label").first.click()
+    await rows.first.locator("summary").click()
+    await page.get_by_role("checkbox", name="demo_attr").check()
+    await page.locator(".pager button").last.click()
+    await expect(rows.first).to_contain_text("sensor.demo_24")
+    search = page.locator(".boards input[type=search]").first
+    await search.fill("sensor.demo_4999")
+    await expect(rows).to_have_count(1)
+    await rows.first.locator("label").first.click()
+    await search.fill("sensor.demo_4")
+    await page.get_by_text("Treffer auswählen", exact=True).click()
+    await expect(page.get_by_text("1112 von 5000 ausgewählt")).to_be_visible()
+    await page.get_by_text("Treffer abwählen", exact=True).click()
+    await search.fill("")
+    await expect(rows.first.locator("label input").first).to_be_checked()
+    await rows.first.locator("summary").click()
+    await expect(page.get_by_role("checkbox", name="demo_attr")).to_be_checked()
+
+
 async def main():
     service = fixture()
     service.source.states[LAMP].attributes["color_name"] = "blue"
@@ -253,6 +293,9 @@ async def main():
             "el => el.scrollWidth <= el.clientWidth && el.scrollTop === 0"
         )
         await page.set_viewport_size({"width": 1070, "height": 920})
+        await expect(page.locator(".stages [aria-current=step]")).to_contain_text(
+            "Gastkonto"
+        )
         await expect(page.get_by_text("Schritt 1 von 3")).to_be_visible()
         await expect(page.locator(".save-bar button:visible")).to_have_text(
             ["Abbrechen", "Weiter"]
@@ -300,6 +343,9 @@ async def main():
         await page.get_by_role("button", name="Weiter").click()
         await expect(page.locator(".days input:checked")).to_have_count(5)
         await page.get_by_role("button", name="Weiter").click()
+        await expect(page.locator(".stages [aria-current=step]")).to_contain_text(
+            "Dashboards"
+        )
         await expect(page.get_by_text("Schritt 3 von 3")).to_be_visible()
         await expect(page.locator(".boards")).to_be_visible()
         assert not service.accounts
@@ -401,6 +447,8 @@ async def main():
         await page.get_by_role("button", name="Weiter").click()
         await expect(page.locator(".entity input:checked")).to_have_count(2)
         assert not service.accounts
+        await expect(page.locator(".review")).to_contain_text("Steuerung erlaubt")
+        await expect(page.locator(".review")).to_contain_text("2 Entitäten")
         await check_save_position(page)
         await page.locator("[type=submit]").click()
         await expect(page.locator(".save-action")).to_have_count(0)
@@ -559,6 +607,9 @@ async def main():
         await expect(guest.locator("#login")).to_be_visible(timeout=14000)
         await expect(guest.locator("#mount")).to_be_empty()
         await check_untrusted_title(page, service)
+        await page.goto(str(server.make_url("/")))
+        await expect(page.locator(".views")).to_be_visible()
+        await check_large_board(page)
         assert not errors, errors
         await browser.close()
         print(

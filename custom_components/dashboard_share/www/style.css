@@ -184,3 +184,43 @@ dialog{max-height:85dvh;overflow:auto}
 .crop canvas {display:block;max-width:100%;max-height:58dvh;touch-action:none;cursor:crosshair}
 .crop-outline {position:absolute;pointer-events:none;border:2px solid white;outline:1px solid black;box-shadow:0 0 0 200vmax #0009}
 .crop .actions {display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-bottom:0}
+
+/* Guided sharing uses the same controls and theme tokens as the full editor. */
+.guide {margin:8px 0;gap:8px}
+.guide strong {color:var(--ink);font-variant-numeric:tabular-nums}
+.guide button {background:transparent;color:var(--accent)}
+.stages,.first-steps {
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));
+  padding:0;margin:0 0 16px;list-style:none;gap:12px
+}
+.stages li {display:flex;align-items:center;gap:8px;padding:12px 0;border-top:3px solid var(--stroke);color:var(--muted)}
+.stages b {inline-size:26px;block-size:26px;flex:none;border-radius:50%;display:grid;place-items:center;background:var(--paper);border:1px solid var(--stroke)}
+.stages [aria-current],.stages .complete {border-color:var(--accent);color:var(--ink);font-weight:600}
+.stages [aria-current] b {color:var(--on-accent);background:var(--accent);border-color:transparent}
+.stages .complete b {color:var(--accent);background:var(--light)}
+.step-tip {margin-bottom:16px;max-width:70ch}
+.first-steps {counter-reset:setup;margin:20px 0 0}
+.first-steps li {counter-increment:setup;border-top:1px solid var(--stroke);padding-top:12px}
+.first-steps strong::before {content:counter(setup) ". ";color:var(--accent)}
+.first-steps p {margin:4px 0}
+.review {border:1px solid var(--stroke);border-radius:12px;background:var(--paper);padding:16px;margin-block:16px}
+.review ul {margin:8px 0 0;list-style:none;padding:0}
+.review li {display:flex;gap:4px 12px;flex-wrap:wrap;padding-block:6px;align-items:baseline}
+.review li+li {border-top:1px solid var(--stroke)}
+.review .write {font-weight:600}
+.pager {display:flex;align-items:center;justify-content:space-between;gap:8px;margin-block:12px;flex-wrap:wrap}
+.pager span {font-variant-numeric:tabular-nums;text-align:center}
+.pager button {min-width:44px;padding-inline:12px}
+.pager button:disabled {cursor:default}
+.entity .tick {min-height:44px}
+.entity input,.account .actions button {touch-action:manipulation}
+@container(max-width:640px) {
+  .stages {gap:6px;margin-bottom:12px}
+  .stages li {flex-direction:column;align-items:start;font-size:13px;padding-block:8px}
+  .first-steps {grid-template-columns:1fr}
+  .pager button {padding-inline:7px}
+  .pager {font-size:13px}
+  .guide button {padding-inline:4px}
+  .guide {margin-top:0}
+  .step-tip {font-size:15px}
+}

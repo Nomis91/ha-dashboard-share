@@ -41,9 +41,10 @@ class Service:
     async def admin(self, data):
         op = data.get("op")
         # Supervisor I/O must never hold the lock shared with guest requests.
+        compact = op == "list" and data.get("compact") is True
         extra = (
             await self.source.app_origins()
-            if op in ("list", "origins", "add_origin")
+            if not compact and op in ("list", "origins", "add_origin")
             else ()
         )
         async with self.lock:
@@ -58,11 +59,26 @@ class Service:
                 counts = self.sessions.counts(self.accounts, now)
                 return {
                     "boards": catalog,
-                    "origins": links.list_origins(self.source, extra),
+                    "origins": []
+                    if compact
+                    else links.list_origins(self.source, extra),
                     "zone": str(now.tzinfo),
                     "users": [
                         {
-                            **{k: v for k, v in a.items() if k != "password"},
+                            **{
+                                k: v
+                                for k, v in a.items()
+                                if k not in ("password", "grants")
+                            },
+                            "grants": {
+                                key: {k: v for k, v in grant.items() if k != "cards"}
+                                for key, grant in a["grants"].items()
+                            }
+                            if compact
+                            else a["grants"],
+                            "has_cards": any(
+                                g.get("cards") for g in a["grants"].values()
+                            ),
                             "sessions": counts[a["username"]],
                         }
                         for a in self.accounts.values()
@@ -75,17 +91,24 @@ class Service:
                 refs = boards.references(config)
                 tabs = boards.tab_catalog(config) if "strategy" not in config else []
                 restricted = boards.guest_cards(config)
-                ordinary = boards.references(restricted)
+                has_fp2 = restricted != config
+                ordinary = boards.references(restricted) if has_fp2 else refs
                 ordinary_tabs = {eid: [] for eid in refs}
                 membership = {eid: [] for eid in refs}
                 for tab in tabs:
                     view = config["views"][tab["index"]]
                     safe_view = restricted["views"][tab["index"]]
-                    tab["fp2"] = safe_view != view
-                    for eid in boards.references({"views": [safe_view]}):
+                    tab["fp2"] = has_fp2 and safe_view != view
+                    view_refs = boards.references({"views": [view]})
+                    safe_refs = (
+                        boards.references({"views": [safe_view]})
+                        if tab["fp2"]
+                        else view_refs
+                    )
+                    for eid in safe_refs:
                         if eid in ordinary_tabs and tab["key"]:
                             ordinary_tabs[eid].append(tab["key"])
-                    for eid in boards.references({"views": [view]}):
+                    for eid in view_refs:
                         if eid in membership and tab["key"]:
                             membership[eid].append(tab["key"])
                 return {
@@ -93,7 +116,7 @@ class Service:
                     "issues": boards.diagnostics(config, self.source, tabs),
                     "history_available": self.source.history_available(),
                     "tabs": tabs,
-                    "fp2": restricted != config,
+                    "fp2": has_fp2,
                     "items": [
                         {
                             "entity": eid,
@@ -111,6 +134,13 @@ class Service:
                 }
             user = string(data.get("username"))
             existing = self.accounts.get(user)
+            if op == "editor":
+                check(
+                    existing and existing["version"] == data.get("version"),
+                    "entry_changed",
+                    409,
+                )
+                return {"user": {k: v for k, v in existing.items() if k != "password"}}
             if op in ("delete", "disable", "revoke"):
                 check(
                     existing and existing["version"] == data.get("version"),
@@ -221,9 +251,16 @@ class Service:
                 for k in grants
                 if k in catalog and grants[k].get("native") is True
             }
-            if op == "list":
+            # Optionally open the first permitted board under the same authorization
+            # checks as a subsequent switch. Older clients still get the list alone.
+            first = op == "list" and data.get("open_first") is True
+            if op == "list" and (not first or not available):
                 return {"boards": available}
-            key = string(data.get("board"))
+            if first:
+                key = next(iter(available))
+                op = "open"
+            else:
+                key = string(data.get("board"))
             check(key in available, status=403)
             grant = grants[key]
             mode = grant["edit"]
@@ -294,6 +331,7 @@ class Service:
                     )
                 return {
                     **metadata,
+                    **({"boards": available, "first_board": key} if first else {}),
                     "config_id": config_id,
                     "title": available[key],
                     "states": states,

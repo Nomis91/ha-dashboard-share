@@ -25,6 +25,32 @@ function btn(label, fn, cls = "secondary", symbol) {
   if (symbol) el.prepend(icon(symbol));
   return el;
 }
+// Render only the current page. Selection and filtering use the full data set.
+function pager(container,t,createRow,size=24) {
+  const controls = node("div","","pager");
+  const caption = node("span","","muted");
+  caption.setAttribute("role","status");
+  const previous = btn(t("page_before"),()=>draw(offset-size));
+  const next = btn(t("page_after"),()=>draw(offset+size));
+  controls.append(previous,caption,next);
+
+  let items = [], offset = 0;
+  function draw(start) {
+    offset = Math.max(0,start);
+    const end = Math.min(offset+size,items.length);
+    container.replaceChildren(...items.slice(offset,end).map(createRow));
+    container.scrollTop = 0;
+    controls.hidden = items.length<=size;
+    previous.disabled = !offset;
+    next.disabled = end>=items.length;
+    caption.textContent = t("page_range",{first:offset+1,last:end,total:items.length});
+  }
+  return list=>{
+    if (!controls.parentNode) container.after(controls);
+    items = list;
+    draw(0);
+  };
+}
 function searchField(label) {
   const input = document.createElement("input");
   input.type = "search";
@@ -251,15 +277,19 @@ class ShareAdmin extends HTMLElement {
   }
   async refreshLinks() {
     const rows=this.content.querySelector(".guest-rows");
-    if (!rows || document.hidden || this.loadingLinks) return;
-    this.loadingLinks=true;
+    if (!rows || document.hidden || this.loadingLinks===rows) return;
+    this.loadingLinks=rows;
     try {
       const result=await this._hass.callApi("POST","dashboard_share/admin",{op:"origins",lang:this.locale});
-      if (rows.isConnected) this.renderLinks(rows,result.origins);
+      if (rows.isConnected && Array.isArray(result?.origins)) this.renderLinks(rows,result.origins);
     } catch {
-      // Keep the last list during a reconnect. Retry on the next refresh.
+      if (rows.isConnected && !rows.origins.length) {
+        const retry = btn(this.labels.t("retry"),()=>this.refreshLinks());
+        rows.append(retry);
+        rows.linkKey = null;
+      }
     } finally {
-      this.loadingLinks=false;
+      if (this.loadingLinks===rows) this.loadingLinks=null;
     }
   }
   set hass(value) {
@@ -284,7 +314,7 @@ class ShareAdmin extends HTMLElement {
     try {
       return await this._hass.callApi("POST", "dashboard_share/admin", {...body,lang:this.locale});
     } catch (e) {
-      this.notice.textContent = e.body?.message || e.message || this.labels.t("failed");
+      this.notice.textContent = e?.body?.message || e?.message || this.labels.t("failed");
       this.notice.scrollIntoView({block:"nearest"});
       return null;
     }
@@ -292,9 +322,13 @@ class ShareAdmin extends HTMLElement {
   async list(message = "", showLinks = false) {
     const {t}=this.labels;
     this.root.querySelector(".save-bar")?.remove();
-    this.notice.textContent = message || t("loading");
-    const result = await this.api({op:"list"});
-    if (!result) {
+    this.notice.textContent = message || t("loading_accounts");
+    this.content.replaceChildren();
+    const request = this.listRequest = {};
+    const result = await this.api({op:"list",compact:true});
+    if (request!==this.listRequest) return;
+    if (!result || !Array.isArray(result.users) || !result.boards) {
+      if (result) this.notice.textContent = t("failed");
       this.content.replaceChildren(btn(t("retry"), () => this.list("",showLinks)));
       return;
     }
@@ -303,7 +337,8 @@ class ShareAdmin extends HTMLElement {
     this.catalog = result.boards;
     this.zone = result.zone;
     const top = node("div","","bar");
-    top.append(node("h1",t("shares")),btn(t("add_account"),()=>this.form(),"primary","plus"));
+    const create = btn(t("add_account"),()=>this.form(),"primary","plus");
+    top.append(node("h1",t("shares")),create);
     const nav = node("nav","","views");
     const accounts = node("section","");
     const links = node("section","","card guest-links");
@@ -320,9 +355,18 @@ class ShareAdmin extends HTMLElement {
     this.guestLinks(links,result.origins || []);
     this.content.replaceChildren(top,nav,accounts,links);
     select(showLinks);
+    this.refreshLinks();
     if (!result.users.length) {
-      const intro = node("div","","card");
+      const intro = node("div","","card welcome");
       intro.append(node("h2",t("empty")),node("p",t("intro")));
+      const route = node("ol","","first-steps");
+      for (const [heading,hint] of [["account_step","account_intro"],["access_times","times_intro"],["permissions","scope_intro"]]) {
+        const part = node("li","");
+        part.append(node("strong",t(heading)),node("p",t(hint),"muted"));
+        route.append(part);
+      }
+      create.ariaDescribedByElements = [route];
+      intro.append(route);
       accounts.append(intro);
       return;
     }
@@ -343,26 +387,29 @@ class ShareAdmin extends HTMLElement {
     tools.append(search,status,btn(t("refresh"),()=>this.list(),"secondary","refresh"));
     const rows = node("div","","card accounts");
     accounts.append(tools,count,rows);
+    const display = pager(rows,t,entry=>this.accountRow(entry.user),12);
     const entries = result.users.map(user=>{
-      const row = this.accountRow(user);
-      rows.append(row);
       const names = Object.keys(user.grants).map(key=>this.catalog[key]?.title);
-      return {row,user,text:[user.username,...names].join(" ").toLowerCase()};
+      const write = Object.values(user.grants).some(g=>g.control || g.edit==="original");
+      return {user,write,text:[user.username,...names].join(" ").toLowerCase()};
     });
     const filter = () => {
       this.query = search.value;
       this.filterStatus = status.value;
       const needle = search.value.trim().toLowerCase();
-      let matches = 0;
-      for (const {row,user,text} of entries) {
-        const allowed = {
-          all:true,enabled:user.active,disabled:!user.active,sessions:user.sessions>0,
-          write:Object.values(user.grants).some(g=>g.control || g.edit==="original")
-        };
-        row.hidden = !allowed[status.value] || !text.includes(needle);
-        if (!row.hidden) matches++;
-      }
+      const filtered = entries.filter(({user,write,text})=>{
+        if (!text.includes(needle)) return false;
+        switch (status.value) {
+          case "enabled": return user.active;
+          case "disabled": return !user.active;
+          case "sessions": return user.sessions>0;
+          case "write": return write;
+          default: return true;
+        }
+      });
+      const matches = filtered.length;
       rows.hidden = !matches;
+      display(filtered);
       count.textContent = matches ? t("results",{count:matches,total:entries.length}) : t("no_results");
     };
     search.oninput = status.onchange = filter;
@@ -405,7 +452,19 @@ class ShareAdmin extends HTMLElement {
       if (await this.api({op, username:user.username,version:user.version}))
         await this.list(op==="revoke"?t("revoked"):t("changed"));
     };
-    actions.append(btn(t("edit"),()=>this.form(user),"secondary","pencil-outline"));
+    const edit = btn(t("edit"),async()=>{
+      if (!user.has_cards) return this.form(user);
+      edit.disabled = true;
+      edit.textContent = t("opening");
+      try {
+        const result = await this.api({op:"editor",username:user.username,version:user.version});
+        if (result && row.isConnected) this.form(result.user);
+      } finally {
+        edit.disabled = false;
+        edit.replaceChildren(icon("pencil-outline"),t("edit"));
+      }
+    },"secondary","pencil-outline");
+    actions.append(edit);
     if (user.sessions) actions.append(btn(t("revoke"),()=>change("revoke"),"secondary","logout"));
     if (user.active) actions.append(btn(t("disable"),()=>change("disable"),"secondary","lock-outline"));
     actions.append(btn(t("delete"),()=>change("delete"),"danger","delete-outline"));
@@ -506,6 +565,7 @@ class ShareAdmin extends HTMLElement {
     section.append(details);
   }
   form(user, guided = !user) {
+    this.listRequest = null;
     const {t,days,modes}=this.labels;
     this.root.querySelector(".save-bar")?.remove();
     this.notice.textContent = "";
@@ -589,9 +649,33 @@ class ShareAdmin extends HTMLElement {
       }));
     }
     const grants = new Map();
+    const review = node("aside","","review");
+    const reviewTitle = node("strong",t("review_share"));
+    const reviewList = node("ul","");
+    review.append(reviewTitle,reviewList);
+    form.querySelector(".boards").after(review);
+    const catalog = this.catalog;
     function summarize() {
       const count = [...grants.values()].reduce((sum,g)=>sum+(g?.ids.size || 0),0);
       summary.textContent = t("selection_summary",{boards:grants.size,count});
+      review.hidden = !grants.size;
+      reviewList.replaceChildren();
+      for (const [key,g] of grants) {
+        const title = catalog[key]?.title || t("removed");
+        const line = node("li","");
+        line.append(node("strong",title));
+        if (!g) line.append(node("span",t("pending_review"),"muted"));
+        else {
+          const scope = g.tabs ? t("tab_total",{count:g.tabs.size}) : t("whole");
+          const elevated = [g.control?t("controls"):"",g.history?t("history"):"",
+            g.details?t("details"):"",g.fp2?t("fp2_enabled"):"",
+            g.edit==="original"?modes.original:""].filter(Boolean);
+          line.append(node("span",[scope,t("entities",{count:g.ids.size})].join(" · "),"muted"),
+            node("span",elevated.join(" · ") || t("display_only"),elevated.length?"write":""));
+          if (!g.native) line.append(node("span",t("approval"),"danger"));
+        }
+        reviewList.append(line);
+      }
     }
     summarize();
     const boards = form.querySelector(".boards");
@@ -609,7 +693,7 @@ class ShareAdmin extends HTMLElement {
         if (reloading && previous) draft = {
           ...previous, native:false, tabs:previous.tabs && [...previous.tabs],
           entities:[...previous.ids],
-          attributes:Object.fromEntries([...previous.ids].map(id=>[id,[...previous.attributes[id]]]))
+          attributes:Object.fromEntries([...previous.ids].map(id=>[id,[...(previous.attributes[id] || [])]]))
         };
         const old = draft;
         refresh.hidden = !on;
@@ -622,17 +706,21 @@ class ShareAdmin extends HTMLElement {
         const pending = node("p",t("loading"));
         choices.append(pending);
         const data = board && await this.api({op:"preview",board:key});
-        if (!choices.contains(pending)) return;
+        if (!choices.isConnected || !choices.contains(pending)) return;
         refresh.disabled = false;
-        if (!data) {
+        if (!data || !Array.isArray(data.items) || !Array.isArray(data.tabs) || !Array.isArray(data.issues)) {
           pending.textContent = t("unavailable");
+          if (board) choices.append(btn(t("retry"),()=>toggle(true,true)));
           return;
         }
         const tabs = new Set(old?.tabs || []);
         const available = new Set(data.items.map(i=>i.entity));
         const ids = new Set((old?.entities || []).filter(id=>available.has(id)));
-        const attributes=Object.fromEntries(data.items.map(item=>[item.entity,
-          new Set((old?.attributes?.[item.entity]||[]).filter(key=>item.attributes.includes(key)))]));
+        const attributes = Object.create(null);
+        for (const item of data.items) {
+          const keys = old?.attributes?.[item.entity];
+          if (keys?.length) attributes[item.entity] = new Set(keys.filter(key=>item.attributes.includes(key)));
+        }
         const grant = {fp2:!!old?.fp2 && data.fp2,tabs:old && !old.tabs ? null : tabs,attributes,edit:old?.edit==="original"?"original":"none",native:!!old?.native,history:!!old?.history,control:!!old?.control,details:old?.details || false,ids};
         grant.cards = Object.fromEntries((data.cards || []).filter(card=>old?.cards?.[card.id])
           .map(card=>[card.id,old.cards[card.id]]));
@@ -654,7 +742,7 @@ class ShareAdmin extends HTMLElement {
         };
         mode.onchange();
         access.append(mode);
-        const approval = tick(t("approve"),grant.native,v=>grant.native=v);
+        const approval = tick(t("approve"),grant.native,v=>{grant.native=v;summarize();});
         const tabList = node("div","","tab-list");
         const whole = tick(t("all_tabs"),!grant.tabs,on=>{
           grant.tabs = on ? null : tabs;
@@ -710,6 +798,7 @@ class ShareAdmin extends HTMLElement {
             historyBox.disabled = true;
           };
         }
+        rights.addEventListener("change",summarize);
         if (old && old.entities.length!==ids.size) choices.append(node("p",t("missing_entities")));
         const counter = node("b","");
         const warning = node("p",t("no_live"),"muted");
@@ -720,15 +809,22 @@ class ShareAdmin extends HTMLElement {
         counter.setAttribute("role","status");
         let matches = [];
         const toggleAll = btn("",()=>{
-          const select = !matches.every(row=>ids.has(row.id));
-          for (const row of matches) row.setChecked(select);
+          const select = matches.length>ids.size || !matches.every(row=>ids.has(row.id));
+          for (const {id} of matches) {
+            if (select) ids.add(id);
+            else {
+              ids.delete(id);
+              delete attributes[id];
+            }
+          }
+          for (const el of rows.children) el.syncSelection();
           update();
         });
         function update() {
           summarize();
           counter.textContent = t("selected",{count:ids.size,total:available.size});
           warning.hidden = !!ids.size;
-          const clear = matches.every(row=>ids.has(row.id));
+          const clear = matches.length<=ids.size && matches.every(row=>ids.has(row.id));
           toggleAll.hidden = !matches.length;
           toggleAll.textContent = search.value.trim()
             ? (clear ? t("clear_matches") : t("select_matches"))
@@ -737,14 +833,48 @@ class ShareAdmin extends HTMLElement {
         let entries = [];
         search.oninput = () => {
           const term = search.value.trim().toLowerCase();
-          matches = entries.filter(row=>{
-            row.el.hidden = !row.text.includes(term);
-            return !row.el.hidden;
-          });
-          rows.scrollTop = 0;
+          matches = term ? entries.filter(row=>row.text.includes(term)) : entries;
+          display(matches);
           empty.hidden = !term || matches.length>0;
           update();
         };
+        function entityRow({item,id,view}) {
+          const el = node("div","","entity");
+          const label = tick(item.name+(item.editable && board.storage?" ✎":""),ids.has(id),on=>{
+            if (on) ids.add(id);
+            else {
+              ids.delete(id);
+              delete attributes[id];
+            }
+            el.syncSelection();
+            update();
+          });
+          const box = label.querySelector("input");
+          label.querySelector("span").append(node("small",view+" · "+id,"muted"));
+          el.append(label);
+          el.syncSelection = () => {
+            box.checked = ids.has(id);
+            if (!box.checked) {
+              el.querySelector("details")?.remove();
+              return;
+            }
+            if (!item.attributes.length || el.childElementCount>1) return;
+            const extra = node("details","");
+            extra.append(node("summary",t("attributes")));
+            extra.ontoggle = ()=>{
+              if (!extra.open || extra.childElementCount>1 || !ids.has(id)) return;
+              const selected = attributes[id] ??= new Set();
+              extra.append(node("p",t("attributes_help"),"muted"));
+              for (const key of item.attributes) extra.append(tick(key,selected.has(key),on=>{
+                if (on) selected.add(key); else selected.delete(key);
+              }));
+            };
+            el.append(extra);
+          };
+          el.syncSelection();
+          return el;
+        }
+        const display = pager(rows,t,entityRow);
         function render() {
           tabList.hidden = !grant.tabs;
           findings.replaceChildren();
@@ -776,44 +906,18 @@ class ShareAdmin extends HTMLElement {
           items.forEach(item=>available.add(item.entity));
           for (const id of ids) if (!available.has(id)) {
             ids.delete(id);
-            attributes[id].clear();
+            delete attributes[id];
           }
           search.hidden = !available.size;
           if (!available.size) search.value="";
-          entries = [];
-          rows.replaceChildren();
-          for (const item of items) {
-            const extra=document.createElement("details");
-            extra.hidden=!ids.has(item.entity);
-            const selectedAttributes=attributes[item.entity];
-            extra.append(node("summary",t("attributes")));
-            extra.append(node("p",t("attributes_help"),"muted"));
-            for(const key of item.attributes) extra.append(tick(key,selectedAttributes.has(key),checked=>{
-              if(checked) selectedAttributes.add(key); else selectedAttributes.delete(key);
-            }));
-            const view = data.tabs.filter(tab=>(!grant.tabs || tabs.has(tab.key)) &&
-              itemTabs(item).includes(tab.key)).map(tab=>tab.title).join(" / ") || item.view;
-            const el = node("div","","entity");
-            const label = tick(item.name+(item.editable && board.storage?" ✎":""),ids.has(item.entity),on=>{
-              setChecked(on);
-              update();
-            });
-            label.querySelector("span").append(node("small",view+" · "+item.entity,"muted"));
-            function setChecked(on) {
-              label.querySelector("input").checked = on;
-              extra.hidden = !on;
-              if (on) ids.add(item.entity);
-              else {
-                ids.delete(item.entity);
-                selectedAttributes.clear();
-                extra.querySelectorAll("input").forEach(box=>box.checked=false);
-              }
-            }
-            el.append(label);
-            if(item.attributes.length) el.append(extra);
-            entries.push({el,id:item.entity,setChecked,text:[item.name,view,item.entity].join(" ").toLowerCase()});
-            rows.append(el);
-          }
+          const titles = new Map(data.tabs.filter(tab=>!grant.tabs || tabs.has(tab.key))
+            .map(tab=>[tab.key,tab.title]));
+          entries = items.map(item=>{
+            const locations = itemTabs(item);
+            const view = (locations.length===1 ? titles.get(locations[0])
+              : locations.map(key=>titles.get(key)).filter(Boolean).join(" / ")) || item.view;
+            return {item,view,id:item.entity,text:[item.name,view,item.entity].join(" ").toLowerCase()};
+          });
           search.oninput();
         }
         all.append(counter,toggleAll);
@@ -831,18 +935,38 @@ class ShareAdmin extends HTMLElement {
     const lastStep = steps.length - 1;
     let step = guided ? 0 : null;
     const guide = node("div","","bar guide");
+    const help = node("p","","step-tip");
+    const tips = ["account_tip","times_tip","scope_tip"];
     const progress = node("strong","");
+    const stages = node("ol","","stages");
+    const headings = steps.map(section=>section.querySelector("h2"));
+    const markers = headings.map((heading,i)=>{
+      const marker = node("li","");
+      marker.append(node("b",String(i+1)),node("span",heading.textContent));
+      stages.append(marker);
+      return marker;
+    });
     progress.setAttribute("role","status");
     const skip = btn(t("skip_guide"),()=>showStep(null));
     const back = btn(t("previous_step"),()=>showStep(step-1));
     guide.append(progress,skip);
     if (guided) {
-      steps[0].before(guide);
+      steps[0].before(guide,stages,help);
       summary.before(back);
     }
     const showStep = index => {
       step = index;
-      guide.hidden = index===null;
+      guide.hidden = stages.hidden = help.hidden = index===null;
+      if (index!==null) {
+        help.textContent = t(tips[index]);
+        help.id = "guide-tip";
+        headings[index].setAttribute("aria-describedby",help.id);
+      }
+      for (const [i,marker] of markers.entries()) {
+        if (i===index) marker.setAttribute("aria-current","step");
+        else marker.removeAttribute("aria-current");
+        marker.classList.toggle("complete",index!==null && i<index);
+      }
       back.hidden = !index;
       reset.hidden = index!==null;
       summary.hidden = index!==null && index<lastStep;
@@ -853,11 +977,12 @@ class ShareAdmin extends HTMLElement {
       if (index!==null) progress.textContent = t("step_count",{current:index+1,total:steps.length});
       if (index===0 || index===null) fields.username.focus({preventScroll:true});
       else {
-        const heading = steps[index].querySelector("h2");
+        const heading = headings[index];
         heading.tabIndex = -1;
         heading.focus({preventScroll:true});
       }
       this.root.querySelector(".page").scrollTop = 0;
+      summarize();
     };
     showStep(step);
     // Hidden sections retain their values. Reveal a field before native validation focuses it.
@@ -903,18 +1028,23 @@ class ShareAdmin extends HTMLElement {
       }
       const body = {op:"save",version:user?.version, ...Object.fromEntries(new FormData(form)),
         minutes:Number(fields.minutes.value)||60,permanent:fields.permanent.checked,active:fields.active.checked,days:[...selected].sort(),
-        grants:Object.fromEntries([...grants].map(([key,g])=>[key,{...(g.tabs?{tabs:[...g.tabs]}:{whole:true}),native:g.native,cards:Object.fromEntries(Object.entries(g.cards).filter(([id])=>g.activeCards.has(id))),fp2:!!g.fp2,history:g.history,control:g.control,details:g.details,edit:g.edit,attributes:Object.fromEntries([...g.ids].filter(id=>g.attributes[id].size).map(id=>[id,[...g.attributes[id]]])),entities:[...g.ids]}]))};
+        grants:Object.fromEntries([...grants].map(([key,g])=>[key,{...(g.tabs?{tabs:[...g.tabs]}:{whole:true}),native:g.native,cards:Object.fromEntries(Object.entries(g.cards).filter(([id])=>g.activeCards.has(id))),fp2:!!g.fp2,history:g.history,control:g.control,details:g.details,edit:g.edit,attributes:Object.fromEntries([...g.ids].filter(id=>g.attributes[id]?.size).map(id=>[id,[...g.attributes[id]]])),entities:[...g.ids]}]))};
       if (new Blob([JSON.stringify(body)]).size>250000) {
         this.notice.textContent = t("shots_large");
         this.notice.scrollIntoView();
         return;
       }
       submit.disabled = back.disabled = skip.disabled = cancel.disabled = reset.disabled = true;
-      if (await this.api(body)) {
+      const label = submit.textContent;
+      submit.textContent = t("saving");
+      try {
+        if (!await this.api(body)) return;
         this.query = this.filterStatus = "";
         await this.list(!body.active ? t("inactive") : user ? t("saved") : t("created"), !user && body.active);
+      } finally {
+        submit.textContent = label;
+        submit.disabled = back.disabled = skip.disabled = cancel.disabled = reset.disabled = false;
       }
-      submit.disabled = back.disabled = skip.disabled = cancel.disabled = reset.disabled = false;
     };
   }
 }
